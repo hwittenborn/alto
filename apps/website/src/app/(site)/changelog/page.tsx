@@ -63,7 +63,9 @@ export default function ChangelogPage() {
                   Unreleased
                   <span className="chip">In development</span>
                 </h2>
-                <p className="text-muted text-[0.95rem] mt-1 mb-0 mx-0">On main, and coming in the next release.</p>
+                <p className="text-muted text-[0.95rem] mt-1 mb-0 mx-0">
+                  On <code>main</code>, and coming in the next release.
+                </p>
               </>
             ) : (
               <>
