@@ -642,16 +642,22 @@ export class SyncFolder {
     publish();
 
     let completedBytes = 0;
-    const poll = setInterval(() => {
+    const pollStats = () => {
       void this.deps.rclone
         .stats(group)
         .then((stats) => {
-          progress.speed = stats.speed;
-          progress.bytesDone = Math.min(stats.bytes, progress.bytesTotal || stats.bytes);
+          const activeSpeed = (stats.transferring ?? []).reduce(
+            (sum, item) => sum + (item.speed || item.speedAvg || 0),
+            0,
+          );
+          progress.speed = activeSpeed > 0 ? activeSpeed : stats.speed;
+          progress.bytesDone = Math.max(completedBytes, Math.min(stats.bytes, progress.bytesTotal || stats.bytes));
           publish();
         })
         .catch(() => {});
-    }, 1000);
+    };
+    const initialPoll = setTimeout(pollStats, 150);
+    const poll = setInterval(pollStats, 350);
 
     const queue = new PQueue({ concurrency: Math.max(1, this.deps.concurrency) });
     const guarded = async (path: string, op: TransferOp, fn: () => Promise<void>) => {
@@ -871,6 +877,7 @@ export class SyncFolder {
       }
       await this.flushBaseline();
     } finally {
+      clearTimeout(initialPoll);
       clearInterval(poll);
       queue.clear();
       void this.deps.rclone.deleteStats(group).catch(() => {});

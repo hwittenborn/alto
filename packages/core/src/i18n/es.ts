@@ -21,6 +21,7 @@ export const es: Messages = {
 
   // Folder / sync status
   'status.checking': 'Buscando cambios…',
+  'status.checkingDetail': 'Analizando archivos locales y remotos…',
   'status.syncing': 'Sincronizando…',
   'status.syncingItems': 'Sincronizando {count} elementos…',
   'status.offline': 'No se pudo conectar al servidor. Reintentando…',

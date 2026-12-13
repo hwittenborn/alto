@@ -19,6 +19,7 @@ export const en = {
 
   // Folder / sync status (describe.ts)
   'status.checking': 'Checking for changes…',
+  'status.checkingDetail': 'Scanning local and remote files…',
   'status.syncing': 'Syncing…',
   'status.syncingItems': 'Syncing {count} items…',
   'status.offline': 'Unable to connect to the server. Retrying…',

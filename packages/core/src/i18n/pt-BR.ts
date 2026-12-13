@@ -21,6 +21,7 @@ export const ptBR: Messages = {
 
   // Folder / sync status
   'status.checking': 'Verificando alterações…',
+  'status.checkingDetail': 'Analisando arquivos locais e remotos…',
   'status.syncing': 'Sincronizando…',
   'status.syncingItems': 'Sincronizando {count} itens…',
   'status.offline': 'Não foi possível conectar ao servidor. Tentando novamente…',
