@@ -104,7 +104,19 @@ export class SyncEngine {
 
   start(): void {
     this.running = true;
-    for (const id of this.folders.keys()) this.requestSync(id, 0);
+    let index = 0;
+    for (const id of this.folders.keys()) {
+      // Stagger startup checks when many folders are configured so they don't all hit disk/CPU at once.
+      const delay = index === 0 ? 0 : Math.min(index * 150, 3000);
+      this.requestSync(id, delay);
+      index++;
+    }
+  }
+
+  /** Update how many folders may sync concurrently (clamped to 1–4). */
+  setFolderConcurrency(concurrency: number): void {
+    const clamped = Math.max(1, Math.min(4, Math.round(concurrency)));
+    this.queue.concurrency = clamped;
   }
 
   /** Stop syncing, resolving once running cycles have wound down. */
@@ -150,8 +162,17 @@ export class SyncEngine {
       try {
         scheduled.unwatch = watch.call(this.opts.platform.localFs, record.localPath, (relPath) => {
           // The root, or the exclusion file (which changes what every path means): everything.
-          if (!relPath || relPath === EXCLUSION_FILE_NAME) scheduled.full = true;
-          else scheduled.changed.add(relPath);
+          if (!relPath || relPath === EXCLUSION_FILE_NAME) {
+            scheduled.full = true;
+            scheduled.changed.clear();
+          } else if (!scheduled.full) {
+            if (scheduled.changed.size >= MAX_CHANGED_PATHS) {
+              scheduled.full = true;
+              scheduled.changed.clear();
+            } else {
+              scheduled.changed.add(relPath);
+            }
+          }
           this.schedule(scheduled, this.opts.debounce, 'local');
         });
       } catch (err) {

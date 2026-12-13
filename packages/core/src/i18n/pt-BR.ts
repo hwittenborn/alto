@@ -61,6 +61,8 @@ export const ptBR: Messages = {
   'overall.awaiting': 'Aguardando verificações de sincronização…',
   'overall.done': 'Todos os arquivos estão sincronizados.',
   'tray.tooltip': 'Alto — {message}',
+  'tray.pauseAll': 'Pausar tudo',
+  'tray.resumeAll': 'Retomar tudo',
 
   // Attention / conflicts / issues
   'attention.one': '1 item precisa da sua atenção.',
@@ -263,6 +265,8 @@ export const ptBR: Messages = {
   'preferences.runInBackgroundSubtitle': 'Iniciar o Alto ao fazer login e continuar sincronizando sem janela aberta',
   'preferences.language': 'Idioma',
   'preferences.languageSystem': 'Padrão do sistema',
+  'preferences.folderConcurrency': 'Pastas simultâneas',
+  'preferences.folderConcurrencySubtitle': 'Quantas pastas podem sincronizar ao mesmo tempo',
   'preferences.version': 'Versão',
   'preferences.program': 'Programa',
   'preferences.configuration': 'Configuração',

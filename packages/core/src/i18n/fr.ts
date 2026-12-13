@@ -61,6 +61,8 @@ export const fr: Messages = {
   'overall.awaiting': 'En attente des vérifications de synchronisation…',
   'overall.done': 'Tous les fichiers sont synchronisés.',
   'tray.tooltip': 'Alto — {message}',
+  'tray.pauseAll': 'Tout mettre en pause',
+  'tray.resumeAll': 'Tout reprendre',
 
   // Attention / conflicts / issues
   'attention.one': '1 élément nécessite votre attention.',
@@ -266,6 +268,8 @@ export const fr: Messages = {
     'Démarrer Alto à l’ouverture de session et continuer à synchroniser sans fenêtre',
   'preferences.language': 'Langue',
   'preferences.languageSystem': 'Langue du système',
+  'preferences.folderConcurrency': 'Dossiers simultanés',
+  'preferences.folderConcurrencySubtitle': 'Nombre de dossiers pouvant se synchroniser en même temps',
   'preferences.version': 'Version',
   'preferences.program': 'Programme',
   'preferences.configuration': 'Configuration',

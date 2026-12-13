@@ -61,6 +61,8 @@ export const es: Messages = {
   'overall.awaiting': 'Esperando comprobaciones de sincronización…',
   'overall.done': 'Todos los archivos están sincronizados.',
   'tray.tooltip': 'Alto — {message}',
+  'tray.pauseAll': 'Pausar todo',
+  'tray.resumeAll': 'Reanudar todo',
 
   // Attention / conflicts / issues
   'attention.one': '1 elemento requiere tu atención.',
@@ -262,6 +264,8 @@ export const es: Messages = {
   'preferences.runInBackgroundSubtitle': 'Iniciar Alto al iniciar sesión y seguir sincronizando sin ventana',
   'preferences.language': 'Idioma',
   'preferences.languageSystem': 'Predeterminado del sistema',
+  'preferences.folderConcurrency': 'Carpetas simultáneas',
+  'preferences.folderConcurrencySubtitle': 'Cuántas carpetas pueden sincronizarse al mismo tiempo',
   'preferences.version': 'Versión',
   'preferences.program': 'Programa',
   'preferences.configuration': 'Configuración',

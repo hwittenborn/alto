@@ -21,6 +21,7 @@ import { host } from '../ui';
 declare const ALTO_RELEASE_NOTES: string;
 
 const LANGUAGE_OPTIONS: readonly LanguagePreference[] = ['system', ...SUPPORTED_LOCALES];
+const CONCURRENCY_OPTIONS = [1, 2, 3, 4] as const;
 
 export function AboutDialog({ visible, onClosed }: { visible: boolean; onClosed(): void }) {
   const { t } = useI18n();
@@ -87,6 +88,19 @@ export function PreferencesDialog({ visible, onClosed }: { visible: boolean; onC
                 onSelected={(index) => {
                   const chosen = LANGUAGE_OPTIONS[index];
                   if (chosen) void setLanguage(chosen);
+                }}
+              />
+              <AdwComboRow
+                title={t('preferences.folderConcurrency')}
+                subtitle={t('preferences.folderConcurrencySubtitle')}
+                items={CONCURRENCY_OPTIONS.map((n) => String(n))}
+                selected={Math.max(0, CONCURRENCY_OPTIONS.indexOf((info?.folderConcurrency ?? 2) as 1 | 2 | 3 | 4))}
+                onSelected={(index) => {
+                  const chosen = CONCURRENCY_OPTIONS[index];
+                  if (!chosen) return;
+                  void host
+                    .setFolderConcurrency(chosen)
+                    .then((folderConcurrency) => setInfo((i) => (i ? { ...i, folderConcurrency } : i)));
                 }}
               />
             </AdwPreferencesGroup>

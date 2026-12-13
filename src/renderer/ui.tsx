@@ -59,4 +59,5 @@ export const host = {
   info: () => window.electronAPI.invoke('app:get-info'),
   setAutostart: (enabled: boolean) => window.electronAPI.invoke('app:set-autostart', enabled),
   setLanguage: (language: LanguagePreference) => window.electronAPI.invoke('app:set-language', language),
+  setFolderConcurrency: (concurrency: number) => window.electronAPI.invoke('app:set-folder-concurrency', concurrency),
 };

@@ -59,6 +59,8 @@ export const en = {
   'overall.awaiting': 'Awaiting sync checks…',
   'overall.done': 'All files are synced.',
   'tray.tooltip': 'Alto — {message}',
+  'tray.pauseAll': 'Pause All',
+  'tray.resumeAll': 'Resume All',
 
   // Attention / conflicts / issues (describe.ts & attention.ts)
   'attention.one': '1 item needs your attention.',
@@ -256,6 +258,8 @@ export const en = {
   'preferences.runInBackgroundSubtitle': 'Start Alto when you log in and keep syncing without a window',
   'preferences.language': 'Language',
   'preferences.languageSystem': 'System Default',
+  'preferences.folderConcurrency': 'Simultaneous Folders',
+  'preferences.folderConcurrencySubtitle': 'How many folders can sync at the same time',
   'preferences.version': 'Version',
   'preferences.program': 'Program',
   'preferences.configuration': 'Configuration',

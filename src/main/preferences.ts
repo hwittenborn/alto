@@ -10,6 +10,14 @@ export interface Preferences {
   backgroundNoticeShown: boolean;
   /** UI language preference ('system' detects the OS language, falling back to 'en'). */
   language: LanguagePreference;
+  /** Maximum number of folders syncing concurrently (1–4). */
+  folderConcurrency: number;
+}
+
+export function clampFolderConcurrency(value: unknown): number {
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return 2;
+  return Math.max(1, Math.min(4, Math.round(num)));
 }
 
 const file = () => path.join(configDir(), 'preferences.json');
@@ -20,9 +28,10 @@ export function loadPreferences(): Preferences {
     return {
       backgroundNoticeShown: Boolean(parsed.backgroundNoticeShown),
       language: isLanguagePreference(parsed.language) ? parsed.language : 'system',
+      folderConcurrency: clampFolderConcurrency(parsed.folderConcurrency),
     };
   } catch {
-    return { backgroundNoticeShown: false, language: 'system' };
+    return { backgroundNoticeShown: false, language: 'system', folderConcurrency: 2 };
   }
 }
 

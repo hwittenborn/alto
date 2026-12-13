@@ -13,6 +13,7 @@ export interface AppInfo {
   rclonePath: string;
   language: LanguagePreference;
   locale: Locale;
+  folderConcurrency: number;
 }
 
 /** Fire-and-forget messages (renderer -> main) */
@@ -34,6 +35,7 @@ export type RequestResponseChannels = {
   'app:get-info': () => Promise<AppInfo>;
   'app:set-autostart': (enabled: boolean) => Promise<boolean>;
   'app:set-language': (language: LanguagePreference) => Promise<{ language: LanguagePreference; locale: Locale }>;
+  'app:set-folder-concurrency': (concurrency: number) => Promise<number>;
 };
 
 /** Events pushed from main to the renderer. */
