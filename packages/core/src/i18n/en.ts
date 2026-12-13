@@ -181,6 +181,7 @@ export const en = {
   'addFolder.newFolderSlashError': "Folder names can't contain “/”.",
   'addFolder.newFolderExistsError': 'A folder with that name already exists.',
   'addFolder.syncingToast': "Syncing '{name}'",
+  'addFolder.loadingFolders': 'Loading folders…',
 
   // IssueDialog
   'issue.item.missing': 'Missing',
@@ -266,4 +267,39 @@ export const en = {
   'preferences.version': 'Version',
   'preferences.program': 'Program',
   'preferences.configuration': 'Configuration',
+
+  // Core action & login errors (alto.ts)
+  'error.login.title': 'Unable to log in',
+  'error.login.tls':
+    'Unable to set up a secure connection to the server. Check that its certificate is valid and try again.',
+  'error.login.connect': 'Unable to connect to the server. Check your internet connection and try again.',
+  'error.login.notFound':
+    "The server was reached, but its files weren't found there. Check the server URL and try again.",
+  'error.login.2fa': 'A 2FA code is required to log in to this account. Provide one and try again.',
+  'error.login.auth': 'Unable to authenticate to the server. Check your login credentials and try again.',
+  'error.login.jottacloudToken':
+    'The personal login token wasn’t accepted. Tokens only work once, so generate a new one and try again.',
+  'error.login.busy': 'Another login is already in progress.',
+  'error.login.cancelled': 'Login cancelled.',
+  'error.login.oauthFailed': 'There was an issue authenticating to {provider}',
+  'error.folder.nameRequired': 'Enter a name for the folder',
+  'error.folder.createFailed': "Unable to create '/{folder}'",
+  'error.folder.localRelativeTitle': 'Enter the full path of the local folder',
+  'error.folder.localRelativeBody': 'The path needs to start with “/” or “~”.',
+  'error.folder.remoteMissing': "The remote '{remote}' is missing from rclone's configuration.",
+  'error.folder.localMissing': "The local folder doesn't exist",
+  'error.folder.localNotDir': 'The local path is a file, not a folder',
+  'error.folder.localRoot': "The root folder can't be synced.",
+  'error.folder.localHomeTitle': "Your home folder can't be synced directly.",
+  'error.folder.localHomeBody': 'Choose a subfolder inside it instead, such as Documents.',
+  'error.folder.localProtectedTitle': "This folder contains Alto's own data and can't be synced.",
+  'error.folder.localProtectedBody': 'Choose a different folder so Alto does not sync its own configuration or cache.',
+  'error.folder.duplicate': 'These folders are already being synced',
+  'error.folder.localOverlap': "'{path}' overlaps with a folder that is already being synced.",
+  'error.folder.remoteOverlap': "'/{path}' overlaps with a remote folder that is already being synced.",
+  'error.folder.overlapBody': "Synced folders can't be inside one another.",
+  'error.folder.remoteNotDir': 'The remote path is a file, not a folder',
+  'error.folder.remoteCheck': 'Unable to check the remote folder',
+  'error.folder.unknown': "Unknown folder '{id}'",
+  'error.conflict.resolveFailed': "Unable to resolve the conflict for '{path}'.",
 } as const;

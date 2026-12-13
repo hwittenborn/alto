@@ -187,6 +187,7 @@ export const fr: Messages = {
   'addFolder.newFolderSlashError': 'Les noms de dossier ne peuvent pas contenir « / ».',
   'addFolder.newFolderExistsError': 'Un dossier portant ce nom existe déjà.',
   'addFolder.syncingToast': "Synchronisation de '{name}'",
+  'addFolder.loadingFolders': 'Chargement des dossiers…',
 
   // IssueDialog
   'issue.item.missing': 'Manquant',
@@ -276,4 +277,40 @@ export const fr: Messages = {
   'preferences.version': 'Version',
   'preferences.program': 'Programme',
   'preferences.configuration': 'Configuration',
+
+  // Core action & login errors (alto.ts)
+  'error.login.title': 'Impossible de se connecter',
+  'error.login.tls':
+    'Impossible d’établir une connexion sécurisée au serveur. Vérifiez que son certificat est valide et réessayez.',
+  'error.login.connect': 'Impossible de se connecter au serveur. Vérifiez votre connexion internet et réessayez.',
+  'error.login.notFound':
+    'Le serveur a été joint, mais ses fichiers sont introuvables à cet endroit. Vérifiez l’URL du serveur et réessayez.',
+  'error.login.2fa': 'Un code 2FA est requis pour se connecter à ce compte. Saisissez-en un et réessayez.',
+  'error.login.auth': 'Impossible de s’authentifier auprès du serveur. Vérifiez vos identifiants et réessayez.',
+  'error.login.jottacloudToken':
+    'Le jeton de connexion personnel n’a pas été accepté. Les jetons ne fonctionnent qu’une fois : générez-en un nouveau et réessayez.',
+  'error.login.busy': 'Une autre connexion est déjà en cours.',
+  'error.login.cancelled': 'Connexion annulée.',
+  'error.login.oauthFailed': 'Un problème est survenu lors de l’authentification sur {provider}',
+  'error.folder.nameRequired': 'Saisissez un nom pour le dossier',
+  'error.folder.createFailed': "Impossible de créer '/{folder}'",
+  'error.folder.localRelativeTitle': 'Saisissez le chemin complet du dossier local',
+  'error.folder.localRelativeBody': 'Le chemin doit commencer par « / » ou « ~ ».',
+  'error.folder.remoteMissing': "Le distant '{remote}' est absent de la configuration de rclone.",
+  'error.folder.localMissing': 'Le dossier local n’existe pas',
+  'error.folder.localNotDir': 'Le chemin local est un fichier, pas un dossier',
+  'error.folder.localRoot': 'Le dossier racine ne peut pas être synchronisé.',
+  'error.folder.localHomeTitle': 'Votre dossier personnel ne peut pas être synchronisé directement.',
+  'error.folder.localHomeBody': 'Choisissez plutôt un sous-dossier à l’intérieur, comme Documents.',
+  'error.folder.localProtectedTitle': 'Ce dossier contient les données internes d’Alto et ne peut pas être synchronisé.',
+  'error.folder.localProtectedBody':
+    'Choisissez un autre dossier afin qu’Alto ne synchronise pas sa propre configuration ou son cache.',
+  'error.folder.duplicate': 'Ces dossiers sont déjà synchronisés',
+  'error.folder.localOverlap': "'{path}' chevauche un dossier qui est déjà synchronisé.",
+  'error.folder.remoteOverlap': "'/{path}' chevauche un dossier distant qui est déjà synchronisé.",
+  'error.folder.overlapBody': 'Les dossiers synchronisés ne peuvent pas être imbriqués.',
+  'error.folder.remoteNotDir': 'Le chemin distant est un fichier, pas un dossier',
+  'error.folder.remoteCheck': 'Impossible de vérifier le dossier distant',
+  'error.folder.unknown': "Dossier inconnu '{id}'",
+  'error.conflict.resolveFailed': "Impossible de résoudre le conflit pour '{path}'.",
 };

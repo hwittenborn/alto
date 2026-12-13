@@ -255,6 +255,7 @@ function registerIpc(): void {
     savePreferences({ ...prefs, language });
     const locale = resolveLocale(language, getSystemLocales());
     tray?.setLocale(locale);
+    alto?.setLocale(locale);
     send('app:locale-changed', { language, locale });
     return { language, locale };
   });
@@ -319,6 +320,7 @@ async function startAlto(binary: string, storage: AltoStorage): Promise<void> {
   alto = new Alto({
     rclone,
     storage,
+    locale: getActiveLocale(),
     folderConcurrency: prefs.folderConcurrency,
     transferConcurrency: prefs.transferConcurrency,
     platform: {

@@ -186,6 +186,7 @@ export const es: Messages = {
   'addFolder.newFolderSlashError': 'Los nombres de carpeta no pueden contener “/”.',
   'addFolder.newFolderExistsError': 'Ya existe una carpeta con ese nombre.',
   'addFolder.syncingToast': "Sincronizando '{name}'",
+  'addFolder.loadingFolders': 'Cargando carpetas…',
 
   // IssueDialog
   'issue.item.missing': 'Faltante',
@@ -272,4 +273,40 @@ export const es: Messages = {
   'preferences.version': 'Versión',
   'preferences.program': 'Programa',
   'preferences.configuration': 'Configuración',
+
+  // Core action & login errors (alto.ts)
+  'error.login.title': 'No se pudo iniciar sesión',
+  'error.login.tls':
+    'No se pudo establecer una conexión segura con el servidor. Comprueba que su certificado sea válido e inténtalo de nuevo.',
+  'error.login.connect': 'No se pudo conectar al servidor. Comprueba tu conexión a internet e inténtalo de nuevo.',
+  'error.login.notFound':
+    'Se alcanzó el servidor, pero no se encontraron sus archivos allí. Comprueba la URL del servidor e inténtalo de nuevo.',
+  'error.login.2fa': 'Se requiere un código 2FA para iniciar sesión en esta cuenta. Introdúcelo e inténtalo de nuevo.',
+  'error.login.auth': 'No se pudo autenticar en el servidor. Comprueba tus credenciales e inténtalo de nuevo.',
+  'error.login.jottacloudToken':
+    'No se aceptó el token de inicio de sesión personal. Los tokens solo funcionan una vez; genera uno nuevo e inténtalo de nuevo.',
+  'error.login.busy': 'Ya hay otro inicio de sesión en curso.',
+  'error.login.cancelled': 'Inicio de sesión cancelado.',
+  'error.login.oauthFailed': 'Hubo un problema al autenticar en {provider}',
+  'error.folder.nameRequired': 'Introduce un nombre para la carpeta',
+  'error.folder.createFailed': "No se pudo crear '/{folder}'",
+  'error.folder.localRelativeTitle': 'Introduce la ruta completa de la carpeta local',
+  'error.folder.localRelativeBody': 'La ruta debe empezar por “/” o “~”.',
+  'error.folder.remoteMissing': "Falta el remoto '{remote}' en la configuración de rclone.",
+  'error.folder.localMissing': 'La carpeta local no existe',
+  'error.folder.localNotDir': 'La ruta local es un archivo, no una carpeta',
+  'error.folder.localRoot': 'La carpeta raíz no se puede sincronizar.',
+  'error.folder.localHomeTitle': 'Tu carpeta personal no se puede sincronizar directamente.',
+  'error.folder.localHomeBody': 'Elige una subcarpeta dentro de ella, como Documentos.',
+  'error.folder.localProtectedTitle': 'Esta carpeta contiene los datos internos de Alto y no se puede sincronizar.',
+  'error.folder.localProtectedBody':
+    'Elige una carpeta diferente para que Alto no sincronice su propia configuración o caché.',
+  'error.folder.duplicate': 'Estas carpetas ya se están sincronizando',
+  'error.folder.localOverlap': "'{path}' se superpone con una carpeta que ya se está sincronizando.",
+  'error.folder.remoteOverlap': "'/{path}' se superpone con una carpeta remota que ya se está sincronizando.",
+  'error.folder.overlapBody': 'Las carpetas sincronizadas no pueden estar una dentro de la otra.',
+  'error.folder.remoteNotDir': 'La ruta remota es un archivo, no una carpeta',
+  'error.folder.remoteCheck': 'No se pudo comprobar la carpeta remota',
+  'error.folder.unknown': "Carpeta desconocida '{id}'",
+  'error.conflict.resolveFailed': "No se pudo resolver el conflicto de '{path}'.",
 };

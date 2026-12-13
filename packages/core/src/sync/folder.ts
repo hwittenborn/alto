@@ -178,6 +178,7 @@ export class SyncFolder {
   private readonly allowMassDeletion = new Set<Side>();
   private readonly heldDeletions = new Map<Side, string[]>();
   private lock: Promise<unknown> = Promise.resolve();
+  private flushLock: Promise<void> = Promise.resolve();
   private abort = new AbortController();
   /** Signal of the operation currently holding the lock. */
   private signal: AbortSignal = this.abort.signal;
@@ -250,16 +251,21 @@ export class SyncFolder {
     this.pendingBaseline.set(path, entry);
   }
 
-  private async flushBaseline(): Promise<void> {
-    if (this.pendingBaseline.size === 0 || this.destroyed) return;
-    const upserts = new Map<string, BaselineEntry>();
-    const deletes = new Set<string>();
-    for (const [path, entry] of this.pendingBaseline) {
-      if (entry) upserts.set(path, entry);
-      else deletes.add(path);
-    }
-    this.pendingBaseline.clear();
-    await this.deps.storage.updateBaseline(this.id, { upserts, deletes });
+  private flushBaseline(): Promise<void> {
+    const run = async () => {
+      if (this.pendingBaseline.size === 0 || this.destroyed) return;
+      const upserts = new Map<string, BaselineEntry>();
+      const deletes = new Set<string>();
+      for (const [path, entry] of this.pendingBaseline) {
+        if (entry) upserts.set(path, entry);
+        else deletes.add(path);
+      }
+      this.pendingBaseline.clear();
+      await this.deps.storage.updateBaseline(this.id, { upserts, deletes });
+    };
+    const next = this.flushLock.then(run, run);
+    this.flushLock = next.catch(() => {});
+    return next;
   }
 
   // --- issues --------------------------------------------------------------
@@ -798,6 +804,7 @@ export class SyncFolder {
               a.path,
               a.from === 'local' ? baselineEntry(a.source, after) : baselineEntry(after, a.source),
             );
+            if (this.pendingBaseline.size >= 100) await this.flushBaseline();
           }),
         );
       }

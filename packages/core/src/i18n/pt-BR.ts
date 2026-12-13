@@ -186,6 +186,7 @@ export const ptBR: Messages = {
   'addFolder.newFolderSlashError': 'Os nomes de pasta não podem conter “/”.',
   'addFolder.newFolderExistsError': 'Já existe uma pasta com esse nome.',
   'addFolder.syncingToast': "Sincronizando '{name}'",
+  'addFolder.loadingFolders': 'Carregando pastas…',
 
   // IssueDialog
   'issue.item.missing': 'Ausente',
@@ -273,4 +274,40 @@ export const ptBR: Messages = {
   'preferences.version': 'Versão',
   'preferences.program': 'Programa',
   'preferences.configuration': 'Configuração',
+
+  // Core action & login errors (alto.ts)
+  'error.login.title': 'Não foi possível entrar',
+  'error.login.tls':
+    'Não foi possível estabelecer uma conexão segura com o servidor. Verifique se o certificado é válido e tente novamente.',
+  'error.login.connect': 'Não foi possível conectar ao servidor. Verifique sua conexão com a internet e tente novamente.',
+  'error.login.notFound':
+    'O servidor foi encontrado, mas seus arquivos não estão lá. Verifique a URL do servidor e tente novamente.',
+  'error.login.2fa': 'Um código 2FA é obrigatório para entrar nesta conta. Informe um e tente novamente.',
+  'error.login.auth': 'Não foi possível autenticar no servidor. Verifique suas credenciais e tente novamente.',
+  'error.login.jottacloudToken':
+    'O token de login pessoal não foi aceito. Os tokens funcionam apenas uma vez, então gere um novo e tente novamente.',
+  'error.login.busy': 'Outro login já está em andamento.',
+  'error.login.cancelled': 'Login cancelado.',
+  'error.login.oauthFailed': 'Houve um problema ao autenticar em {provider}',
+  'error.folder.nameRequired': 'Informe um nome para a pasta',
+  'error.folder.createFailed': "Não foi possível criar '/{folder}'",
+  'error.folder.localRelativeTitle': 'Informe o caminho completo da pasta local',
+  'error.folder.localRelativeBody': 'O caminho precisa começar com “/” ou “~”.',
+  'error.folder.remoteMissing': "A conta '{remote}' está ausente na configuração do rclone.",
+  'error.folder.localMissing': 'A pasta local não existe',
+  'error.folder.localNotDir': 'O caminho local é um arquivo, não uma pasta',
+  'error.folder.localRoot': 'A pasta raiz não pode ser sincronizada.',
+  'error.folder.localHomeTitle': 'Sua pasta pessoal não pode ser sincronizada diretamente.',
+  'error.folder.localHomeBody': 'Escolha uma subpasta dentro dela, como Documentos.',
+  'error.folder.localProtectedTitle': 'Esta pasta contém os dados internos do Alto e não pode ser sincronizada.',
+  'error.folder.localProtectedBody':
+    'Escolha uma pasta diferente para que o Alto não sincronize sua própria configuração ou cache.',
+  'error.folder.duplicate': 'Essas pastas já estão sendo sincronizadas',
+  'error.folder.localOverlap': "'{path}' se sobrepõe a uma pasta que já está sendo sincronizada.",
+  'error.folder.remoteOverlap': "'/{path}' se sobrepõe a uma pasta remota que já está sendo sincronizada.",
+  'error.folder.overlapBody': 'Pastas sincronizadas não podem ficar uma dentro da outra.',
+  'error.folder.remoteNotDir': 'O caminho remoto é um arquivo, não uma pasta',
+  'error.folder.remoteCheck': 'Não foi possível verificar a pasta remota',
+  'error.folder.unknown': "Pasta desconhecida '{id}'",
+  'error.conflict.resolveFailed': "Não foi possível resolver o conflito de '{path}'.",
 };

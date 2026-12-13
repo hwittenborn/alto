@@ -206,6 +206,12 @@ export function AddFolderDialog({
                   onChanged={(t) => setRemoteText(t.startsWith('/') ? t : `/${t}`)}
                   onEntryActivated={() => void submit()}
                 />
+                {loading && (!listing || listing.dir !== dir) && (
+                  <AdwActionRow
+                    title={t('addFolder.loadingFolders')}
+                    prefixWidget={<GtkSpinner spinning valign="center" />}
+                  />
+                )}
                 {suggestions.map((name) => (
                   <AdwActionRow
                     key={name}
