@@ -266,6 +266,8 @@ export const es: Messages = {
   'preferences.languageSystem': 'Predeterminado del sistema',
   'preferences.folderConcurrency': 'Carpetas simultáneas',
   'preferences.folderConcurrencySubtitle': 'Cuántas carpetas pueden sincronizarse al mismo tiempo',
+  'preferences.transferConcurrency': 'Transferencias paralelas',
+  'preferences.transferConcurrencySubtitle': 'Archivos subidos o descargados al mismo tiempo por carpeta',
   'preferences.version': 'Versión',
   'preferences.program': 'Programa',
   'preferences.configuration': 'Configuración',

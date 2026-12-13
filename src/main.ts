@@ -22,6 +22,7 @@ import type { MainEvents } from '@/ipc-shared';
 import { assetPath, bundledRclone, cacheDir, configDir } from './main/paths';
 import {
   clampFolderConcurrency,
+  clampTransferConcurrency,
   isAutostartEnabled,
   loadPreferences,
   savePreferences,
@@ -245,6 +246,7 @@ function registerIpc(): void {
       language: prefs.language,
       locale: resolveLocale(prefs.language, getSystemLocales()),
       folderConcurrency: prefs.folderConcurrency,
+      transferConcurrency: prefs.transferConcurrency,
     };
   });
   ipc.handle('app:set-autostart', async (_e, enabled) => setAutostart(enabled));
@@ -261,6 +263,13 @@ function registerIpc(): void {
     const prefs = loadPreferences();
     savePreferences({ ...prefs, folderConcurrency: clamped });
     alto?.setFolderConcurrency(clamped);
+    return clamped;
+  });
+  ipc.handle('app:set-transfer-concurrency', async (_e, concurrency) => {
+    const clamped = clampTransferConcurrency(concurrency);
+    const prefs = loadPreferences();
+    savePreferences({ ...prefs, transferConcurrency: clamped });
+    alto?.setTransferConcurrency(clamped);
     return clamped;
   });
 }
@@ -306,10 +315,12 @@ async function startAlto(binary: string, storage: AltoStorage): Promise<void> {
   // Without rclone, a client that always fails keeps the UI able to show the error.
   const rclone = daemon?.client ?? new RcloneClient({ url: 'http://127.0.0.1:1/' });
 
+  const prefs = loadPreferences();
   alto = new Alto({
     rclone,
     storage,
-    folderConcurrency: loadPreferences().folderConcurrency,
+    folderConcurrency: prefs.folderConcurrency,
+    transferConcurrency: prefs.transferConcurrency,
     platform: {
       localFs,
       hostName: hostname(),

@@ -270,6 +270,8 @@ export const fr: Messages = {
   'preferences.languageSystem': 'Langue du système',
   'preferences.folderConcurrency': 'Dossiers simultanés',
   'preferences.folderConcurrencySubtitle': 'Nombre de dossiers pouvant se synchroniser en même temps',
+  'preferences.transferConcurrency': 'Transferts parallèles',
+  'preferences.transferConcurrencySubtitle': 'Fichiers envoyés ou téléchargés en même temps par dossier',
   'preferences.version': 'Version',
   'preferences.program': 'Programme',
   'preferences.configuration': 'Configuration',

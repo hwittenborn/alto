@@ -12,12 +12,20 @@ export interface Preferences {
   language: LanguagePreference;
   /** Maximum number of folders syncing concurrently (1–4). */
   folderConcurrency: number;
+  /** Maximum number of parallel file transfers per folder (1–12). */
+  transferConcurrency: number;
 }
 
 export function clampFolderConcurrency(value: unknown): number {
   const num = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(num)) return 2;
   return Math.max(1, Math.min(4, Math.round(num)));
+}
+
+export function clampTransferConcurrency(value: unknown): number {
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return 6;
+  return Math.max(1, Math.min(12, Math.round(num)));
 }
 
 const file = () => path.join(configDir(), 'preferences.json');
@@ -29,9 +37,10 @@ export function loadPreferences(): Preferences {
       backgroundNoticeShown: Boolean(parsed.backgroundNoticeShown),
       language: isLanguagePreference(parsed.language) ? parsed.language : 'system',
       folderConcurrency: clampFolderConcurrency(parsed.folderConcurrency),
+      transferConcurrency: clampTransferConcurrency(parsed.transferConcurrency),
     };
   } catch {
-    return { backgroundNoticeShown: false, language: 'system', folderConcurrency: 2 };
+    return { backgroundNoticeShown: false, language: 'system', folderConcurrency: 2, transferConcurrency: 6 };
   }
 }
 

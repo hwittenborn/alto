@@ -260,6 +260,8 @@ export const en = {
   'preferences.languageSystem': 'System Default',
   'preferences.folderConcurrency': 'Simultaneous Folders',
   'preferences.folderConcurrencySubtitle': 'How many folders can sync at the same time',
+  'preferences.transferConcurrency': 'Parallel Transfers',
+  'preferences.transferConcurrencySubtitle': 'Files uploaded or downloaded at the same time per folder',
   'preferences.version': 'Version',
   'preferences.program': 'Program',
   'preferences.configuration': 'Configuration',

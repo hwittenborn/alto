@@ -14,6 +14,7 @@ export interface AppInfo {
   language: LanguagePreference;
   locale: Locale;
   folderConcurrency: number;
+  transferConcurrency: number;
 }
 
 /** Fire-and-forget messages (renderer -> main) */
@@ -36,6 +37,7 @@ export type RequestResponseChannels = {
   'app:set-autostart': (enabled: boolean) => Promise<boolean>;
   'app:set-language': (language: LanguagePreference) => Promise<{ language: LanguagePreference; locale: Locale }>;
   'app:set-folder-concurrency': (concurrency: number) => Promise<number>;
+  'app:set-transfer-concurrency': (concurrency: number) => Promise<number>;
 };
 
 /** Events pushed from main to the renderer. */

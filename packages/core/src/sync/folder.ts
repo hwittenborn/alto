@@ -208,6 +208,11 @@ export class SyncFolder {
     return this.cycleRunning;
   }
 
+  /** Update parallel transfer concurrency for subsequent sync cycles (clamped to 1–12). */
+  setConcurrency(concurrency: number): void {
+    this.deps.concurrency = Math.max(1, Math.min(12, Math.round(concurrency)));
+  }
+
   private fs(side: Side): string {
     return side === 'local' ? this.localFs : this.remoteFs;
   }
@@ -688,16 +693,28 @@ export class SyncFolder {
         }
       }
 
-      // 2. Folders, parents first.
+      // 2. Folders, parents first (same-depth folders created in parallel).
       const mkdirs = actions
         .filter((a): a is Extract<PlanAction, { type: 'mkdir' }> => a.type === 'mkdir')
         .sort((a, b) => depth(a.path) - depth(b.path));
+      const mkdirsByDepth = new Map<number, Extract<PlanAction, { type: 'mkdir' }>[]>();
       for (const a of mkdirs) {
-        await guarded(a.path, a.side === 'local' ? 'mkdir-local' : 'mkdir-remote', async () => {
-          await this.deps.rclone.mkdir(this.fs(a.side), a.path, { signal });
-          const [l, r] = await Promise.all([this.statSide('local', a.path), this.statSide('remote', a.path)]);
-          if (l?.isDir && r?.isDir) this.setBaseline(a.path, baselineEntry(l, r));
-        });
+        const d = depth(a.path);
+        const bucket = mkdirsByDepth.get(d);
+        if (bucket) bucket.push(a);
+        else mkdirsByDepth.set(d, [a]);
+      }
+      for (const level of mkdirsByDepth.values()) {
+        for (const a of level) {
+          void queue.add(() =>
+            guarded(a.path, a.side === 'local' ? 'mkdir-local' : 'mkdir-remote', async () => {
+              await this.deps.rclone.mkdir(this.fs(a.side), a.path, { signal });
+              const [l, r] = await Promise.all([this.statSide('local', a.path), this.statSide('remote', a.path)]);
+              if (l?.isDir && r?.isDir) this.setBaseline(a.path, baselineEntry(l, r));
+            }),
+          );
+        }
+        await queue.onIdle();
       }
       // File replaced by a folder on the other side: swap before filling it.
       for (const a of actions) {

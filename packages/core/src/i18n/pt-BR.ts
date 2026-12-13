@@ -267,6 +267,8 @@ export const ptBR: Messages = {
   'preferences.languageSystem': 'Padrão do sistema',
   'preferences.folderConcurrency': 'Pastas simultâneas',
   'preferences.folderConcurrencySubtitle': 'Quantas pastas podem sincronizar ao mesmo tempo',
+  'preferences.transferConcurrency': 'Transferências paralelas',
+  'preferences.transferConcurrencySubtitle': 'Arquivos enviados ou baixados ao mesmo tempo por pasta',
   'preferences.version': 'Versão',
   'preferences.program': 'Programa',
   'preferences.configuration': 'Configuração',

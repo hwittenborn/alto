@@ -114,6 +114,11 @@ describe('multi-folder stability guards', () => {
     engine.setFolderConcurrency(0);
     expect((engine as unknown as { queue: { concurrency: number } }).queue.concurrency).toBe(1);
 
+    engine.setTransferConcurrency(99);
+    expect((engine as unknown as { opts: { transferConcurrency: number } }).opts.transferConcurrency).toBe(12);
+    engine.setTransferConcurrency(0);
+    expect((engine as unknown as { opts: { transferConcurrency: number } }).opts.transferConcurrency).toBe(1);
+
     await engine.stop();
   });
 });

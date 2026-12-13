@@ -22,6 +22,7 @@ declare const ALTO_RELEASE_NOTES: string;
 
 const LANGUAGE_OPTIONS: readonly LanguagePreference[] = ['system', ...SUPPORTED_LOCALES];
 const CONCURRENCY_OPTIONS = [1, 2, 3, 4] as const;
+const TRANSFER_CONCURRENCY_OPTIONS = [4, 6, 8, 12] as const;
 
 export function AboutDialog({ visible, onClosed }: { visible: boolean; onClosed(): void }) {
   const { t } = useI18n();
@@ -101,6 +102,22 @@ export function PreferencesDialog({ visible, onClosed }: { visible: boolean; onC
                   void host
                     .setFolderConcurrency(chosen)
                     .then((folderConcurrency) => setInfo((i) => (i ? { ...i, folderConcurrency } : i)));
+                }}
+              />
+              <AdwComboRow
+                title={t('preferences.transferConcurrency')}
+                subtitle={t('preferences.transferConcurrencySubtitle')}
+                items={TRANSFER_CONCURRENCY_OPTIONS.map((n) => String(n))}
+                selected={Math.max(
+                  0,
+                  TRANSFER_CONCURRENCY_OPTIONS.indexOf((info?.transferConcurrency ?? 6) as 4 | 6 | 8 | 12),
+                )}
+                onSelected={(index) => {
+                  const chosen = TRANSFER_CONCURRENCY_OPTIONS[index];
+                  if (!chosen) return;
+                  void host
+                    .setTransferConcurrency(chosen)
+                    .then((transferConcurrency) => setInfo((i) => (i ? { ...i, transferConcurrency } : i)));
                 }}
               />
             </AdwPreferencesGroup>
