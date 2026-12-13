@@ -3,7 +3,7 @@
  * The function signature IS the contract — params and return type are
  * extracted automatically via Parameters<> and ReturnType<>.
  */
-import type { AltoState } from '@alto/core';
+import type { AltoState, LanguagePreference, Locale } from '@alto/core';
 
 export interface AppInfo {
   version: string;
@@ -11,6 +11,8 @@ export interface AppInfo {
   autostart: boolean;
   /** Path of the rclone binary in use. */
   rclonePath: string;
+  language: LanguagePreference;
+  locale: Locale;
 }
 
 /** Fire-and-forget messages (renderer -> main) */
@@ -31,6 +33,7 @@ export type RequestResponseChannels = {
   'shell:open-url': (url: string) => Promise<void>;
   'app:get-info': () => Promise<AppInfo>;
   'app:set-autostart': (enabled: boolean) => Promise<boolean>;
+  'app:set-language': (language: LanguagePreference) => Promise<{ language: LanguagePreference; locale: Locale }>;
 };
 
 /** Events pushed from main to the renderer. */
@@ -39,4 +42,5 @@ export type MainEvents = {
   'window:state-changed': (noShadow: boolean) => void;
   /** Ask the UI to show a folder (e.g. after clicking a notification). */
   'app:show-folder': (folderId: string) => void;
+  'app:locale-changed': (info: { language: LanguagePreference; locale: Locale }) => void;
 };

@@ -10,18 +10,20 @@ import {
 import { useAlto } from '@alto/react';
 import { AdwAlertDialog, type AdwAlertDialogResponse, GtkBox, GtkLabel } from '@gtk-js/adwaita';
 import { useCallback, useEffect, useState } from 'react';
+import { type TranslateFn, useI18n } from '../i18n';
 import { useToast } from '../ui';
 import { ErrorDialog } from './ErrorDialog';
 
-function describeItem(item: ItemState | null): string {
-  if (!item) return 'Missing';
-  if (item.isDir) return 'Folder';
-  const when = new Date(item.mtime).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  return `${formatBytes(item.size)}, modified ${when}`;
+function describeItem(item: ItemState | null, locale: string, t: TranslateFn): string {
+  if (!item) return t('issue.item.missing');
+  if (item.isDir) return t('issue.item.folder');
+  const when = new Date(item.mtime).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  return t('issue.item.file', { size: formatBytes(item.size), when });
 }
 
 /** Dialogs to resolve one sync issue: conflicts, errors and mass deletions. */
 export function IssueDialog({ folder, issue, onClosed }: { folder: FolderView; issue: SyncIssue; onClosed(): void }) {
+  const { locale, t } = useI18n();
   const alto = useAlto();
   const toast = useToast();
   const [states, setStates] = useState<{ local: ItemState | null; remote: ItemState | null } | null>(null);
@@ -47,11 +49,13 @@ export function IssueDialog({ folder, issue, onClosed }: { folder: FolderView; i
         if (cancelled) return;
         if (result.ok) {
           toast(
-            result.value.outcome === 'gone'
-              ? 'Neither the local item nor the remote item exists anymore. This error will now be removed.'
-              : result.value.outcome === 'local-only'
-                ? 'Only the local item exists now, so it will be synced to the remote.'
-                : 'Only the remote item exists now, so it will be synced to the local machine.',
+            t(
+              result.value.outcome === 'gone'
+                ? 'issue.conflict.gone'
+                : result.value.outcome === 'local-only'
+                  ? 'issue.conflict.localOnly'
+                  : 'issue.conflict.remoteOnly',
+            ),
           );
           onClosed();
         } else {
@@ -64,7 +68,7 @@ export function IssueDialog({ folder, issue, onClosed }: { folder: FolderView; i
     return () => {
       cancelled = true;
     };
-  }, [alto, folder.id, issue, onClosed, toast]);
+  }, [alto, folder.id, issue, onClosed, t, toast]);
 
   const errorDialog = <ErrorDialog error={open ? failure : null} onClose={close} onHidden={hidden} />;
   const showing = open && failure === null;
@@ -74,11 +78,11 @@ export function IssueDialog({ folder, issue, onClosed }: { folder: FolderView; i
       <AdwAlertDialog
         visible={showing}
         onHidden={hidden}
-        heading="Dismiss Error?"
-        body={`${issue.message}\n\nIt's shown again if it happens on the next sync.`}
+        heading={t('issue.error.heading')}
+        body={t('issue.error.body', { message: issue.message })}
         responses={[
-          { id: 'cancel', label: 'Cancel' },
-          { id: 'dismiss', label: 'Dismiss', appearance: 'suggested' },
+          { id: 'cancel', label: t('common.cancel') },
+          { id: 'dismiss', label: t('common.dismiss'), appearance: 'suggested' },
         ]}
         defaultResponse="dismiss"
         closeResponse="cancel"
@@ -96,23 +100,22 @@ export function IssueDialog({ folder, issue, onClosed }: { folder: FolderView; i
       <AdwAlertDialog
         visible={showing}
         onHidden={hidden}
-        heading={here ? `Delete ${issue.count} files on this computer?` : `Delete ${issue.count} files on the server?`}
-        body={
-          here
-            ? `${issue.count} of ${issue.total} synced files were deleted on the server. Delete them here as well, or restore them on the server?`
-            : `${issue.count} of ${issue.total} synced files were deleted on this computer. Delete them on the server as well, or restore them here?`
-        }
+        heading={t(here ? 'issue.massDeletion.localHeading' : 'issue.massDeletion.remoteHeading', { count: issue.count })}
+        body={t(here ? 'issue.massDeletion.localBody' : 'issue.massDeletion.remoteBody', {
+          count: issue.count,
+          total: issue.total,
+        })}
         responses={[
-          { id: 'cancel', label: 'Cancel' },
-          { id: 'restore', label: 'Restore' },
-          { id: 'delete', label: 'Delete', appearance: 'destructive' },
+          { id: 'cancel', label: t('common.cancel') },
+          { id: 'restore', label: t('common.restore') },
+          { id: 'delete', label: t('common.delete'), appearance: 'destructive' },
         ]}
         defaultResponse="restore"
         closeResponse="cancel"
         onResponse={(id) => {
           if (id === 'delete' || id === 'restore') {
             void alto.resolveMassDeletion(folder.id, issue.side, id);
-            toast(id === 'delete' ? 'Deleting files…' : 'Restoring files…');
+            toast(t(id === 'delete' ? 'issue.massDeletion.deletingToast' : 'issue.massDeletion.restoringToast'));
           }
           close();
         }}
@@ -125,10 +128,12 @@ export function IssueDialog({ folder, issue, onClosed }: { folder: FolderView; i
   const bothFiles = states.local && !states.local.isDir && states.remote && !states.remote.isDir;
   // Keeping both loses nothing, so it's the default when it's possible.
   const responses: AdwAlertDialogResponse[] = [
-    { id: 'cancel', label: 'Cancel', enabled: !busy },
-    { id: 'remote', label: 'Keep Remote', enabled: !busy },
-    { id: 'local', label: 'Keep Local', enabled: !busy },
-    ...(bothFiles ? [{ id: 'both', label: 'Keep Both', enabled: !busy, appearance: 'suggested' as const }] : []),
+    { id: 'cancel', label: t('common.cancel'), enabled: !busy },
+    { id: 'remote', label: t('issue.conflict.keepRemote'), enabled: !busy },
+    { id: 'local', label: t('issue.conflict.keepLocal'), enabled: !busy },
+    ...(bothFiles
+      ? [{ id: 'both', label: t('issue.conflict.keepBoth'), enabled: !busy, appearance: 'suggested' as const }]
+      : []),
   ];
 
   return (
@@ -137,19 +142,24 @@ export function IssueDialog({ folder, issue, onClosed }: { folder: FolderView; i
         visible={showing}
         onHidden={hidden}
         preferWideLayout
-        heading="Choose Which Version to Keep"
-        body={conflictText(issue.reason, baseName(issue.path))}
+        heading={t('issue.conflict.heading')}
+        body={conflictText(issue.reason, baseName(issue.path), locale)}
         extraChild={
           <GtkBox orientation="vertical" spacing={6}>
-            <GtkLabel className="caption" xalign={0} wrap label={`Local: ${describeItem(states.local)}`} />
-            <GtkLabel className="caption" xalign={0} wrap label={`Remote: ${describeItem(states.remote)}`} />
+            <GtkLabel
+              className="caption"
+              xalign={0}
+              wrap
+              label={t('issue.conflict.localLabel', { description: describeItem(states.local, locale, t) })}
+            />
+            <GtkLabel
+              className="caption"
+              xalign={0}
+              wrap
+              label={t('issue.conflict.remoteLabel', { description: describeItem(states.remote, locale, t) })}
+            />
             {bothFiles && (
-              <GtkLabel
-                className="caption dim-label"
-                xalign={0}
-                wrap
-                label="“Keep Both” renames the local file, so both versions are kept on both sides."
-              />
+              <GtkLabel className="caption dim-label" xalign={0} wrap label={t('issue.conflict.keepBothHint')} />
             )}
           </GtkBox>
         }
@@ -167,8 +177,10 @@ export function IssueDialog({ folder, issue, onClosed }: { folder: FolderView; i
             if (result.ok) {
               toast(
                 result.value.conflictCopy
-                  ? `Saved your version as '${result.value.conflictCopy}'`
-                  : `Kept the ${id === 'local' ? 'local' : 'remote'} version of '${issue.path}'`,
+                  ? t('issue.conflict.savedCopyToast', { name: result.value.conflictCopy })
+                  : t(id === 'local' ? 'issue.conflict.keptLocalToast' : 'issue.conflict.keptRemoteToast', {
+                      path: issue.path,
+                    }),
               );
               close();
             } else {

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AltoState } from '@alto/core';
+import type { AltoState, LanguagePreference, Locale } from '@alto/core';
 import { invoke, send } from '@/ipc-renderer';
 
 function on<T extends unknown[]>(channel: string, callback: (...args: T) => void): () => void {
@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   send,
   onWindowStateChanged: (callback: (noShadow: boolean) => void) => on('window:state-changed', callback),
   onShowFolder: (callback: (folderId: string) => void) => on('app:show-folder', callback),
+  onLocaleChanged: (callback: (info: { language: LanguagePreference; locale: Locale }) => void) =>
+    on('app:locale-changed', callback),
 });
 
 /** Transport for `createAltoClient` from `@alto/core`. */

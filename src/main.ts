@@ -6,7 +6,10 @@ import {
   type AttentionNotice,
   dispatchAltoCall,
   initialState,
+  type Locale,
   RcloneClient,
+  resolveLocale,
+  t,
 } from '@alto/core';
 import { NodeLocalFs, RcloneDaemon, SqliteStorage } from '@alto/node';
 import { app, BrowserWindow, dialog, Notification, shell } from 'electron';
@@ -52,6 +55,21 @@ function currentState(): AltoState | null {
   if (!alto) return null;
   const state = alto.store.getState();
   return startupError ? { ...state, error: startupError } : state;
+}
+
+function getSystemLocales(): string[] {
+  const preferred = app.getPreferredSystemLanguages?.() ?? [];
+  return [
+    ...preferred,
+    app.getLocale(),
+    process.env.LC_ALL ?? '',
+    process.env.LC_MESSAGES ?? '',
+    process.env.LANG ?? '',
+  ].filter(Boolean);
+}
+
+function getActiveLocale(): Locale {
+  return resolveLocale(loadPreferences().language, getSystemLocales());
 }
 
 function showWindow(): void {
@@ -119,7 +137,7 @@ const createWindow = () => {
     if (!prefs.backgroundNoticeShown && Notification.isSupported()) {
       new Notification({
         title: 'Alto',
-        body: 'Alto keeps syncing in the background. Use Quit from the menu to stop it.',
+        body: t(getActiveLocale(), 'main.backgroundNotice'),
         icon: assetPath('icons', 'hicolor', '128x128', 'com.hunterwittenborn.Alto.png'),
       }).show();
       savePreferences({ ...prefs, backgroundNoticeShown: true });
@@ -191,14 +209,14 @@ function registerIpc(): void {
   ipc.on('app:quit', () => quit());
 
   ipc.handle('alto:invoke', async (_e, method, args) => {
-    if (!alto) throw new Error('Alto is not running');
+    if (!alto) throw new Error(t(getActiveLocale(), 'main.rcloneNotRunning'));
     return dispatchAltoCall(alto, method, args);
   });
   ipc.handle('alto:get-state', async () => currentState() ?? initialState(app.getPath('home'), hostname()));
   ipc.handle('dialog:select-folder', async (e, defaultPath) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const options: Electron.OpenDialogOptions = {
-      title: 'Choose a Folder',
+      title: t(getActiveLocale(), 'main.selectFolderTitle'),
       defaultPath: defaultPath || app.getPath('home'),
       properties: ['openDirectory', 'createDirectory'],
     };
@@ -211,13 +229,27 @@ function registerIpc(): void {
   ipc.handle('shell:open-url', async (_e, url) => {
     if (/^https?:\/\//.test(url)) await shell.openExternal(url);
   });
-  ipc.handle('app:get-info', async () => ({
-    version: app.getVersion(),
-    configDir: configDir(),
-    autostart: isAutostartEnabled(),
-    rclonePath,
-  }));
+  ipc.handle('app:get-info', async () => {
+    const prefs = loadPreferences();
+    return {
+      version: app.getVersion(),
+      configDir: configDir(),
+      autostart: isAutostartEnabled(),
+      rclonePath,
+      language: prefs.language,
+      locale: resolveLocale(prefs.language, getSystemLocales()),
+    };
+  });
   ipc.handle('app:set-autostart', async (_e, enabled) => setAutostart(enabled));
+  ipc.handle('app:set-language', async (_e, language) => {
+    const prefs = loadPreferences();
+    savePreferences({ ...prefs, language });
+    const locale = resolveLocale(language, getSystemLocales());
+    tray?.setLocale(locale);
+    alto?.setLocale(locale);
+    send('app:locale-changed', { language, locale });
+    return { language, locale };
+  });
 }
 
 function showNotice(notice: AttentionNotice): void {
@@ -256,6 +288,7 @@ async function startAlto(binary: string, storage: AltoStorage): Promise<void> {
   alto = new Alto({
     rclone,
     storage,
+    locale: getActiveLocale(),
     platform: {
       localFs,
       hostName: hostname(),
@@ -271,7 +304,7 @@ async function startAlto(binary: string, storage: AltoStorage): Promise<void> {
     const snapshot = startupError ? { ...state, error: startupError } : state;
     send('alto:state', snapshot);
     tray?.update(snapshot);
-    for (const notice of attention.update(snapshot)) showNotice(notice);
+    for (const notice of attention.update(snapshot, getActiveLocale())) showNotice(notice);
   });
 
   if (startupError) {
@@ -284,14 +317,14 @@ async function startAlto(binary: string, storage: AltoStorage): Promise<void> {
   const missing = required.filter((m) => !methods.includes(m));
   if (missing.length > 0) {
     const version = await rclone.version().catch(() => ({ version: '?' }));
-    startupError = `rclone ${version.version} is too old for Alto. Please install rclone 1.70 or newer.`;
+    startupError = t(getActiveLocale(), 'main.rcloneTooOld', { version: version.version });
     alto.store.setState({ error: startupError });
     return;
   }
 
   daemon?.onExit((code) => {
     if (quitting) return;
-    startupError = `rclone stopped unexpectedly (exit code ${String(code)}). Restart Alto to continue syncing.`;
+    startupError = t(getActiveLocale(), 'main.rcloneExited', { code: String(code) });
     alto?.store.setState({ error: startupError });
   });
 
@@ -302,7 +335,7 @@ app.on('second-instance', () => showWindow());
 
 app.on('ready', async () => {
   registerIpc();
-  tray = new AltoTray({ open: showWindow, syncNow: () => void alto?.syncNow(), quit });
+  tray = new AltoTray({ open: showWindow, syncNow: () => void alto?.syncNow(), quit }, getActiveLocale());
   storage = new SqliteStorage(path.join(configDir(), 'alto.db'));
   createWindow();
   try {

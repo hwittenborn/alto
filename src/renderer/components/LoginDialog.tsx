@@ -36,6 +36,7 @@ import {
   GtkWindowTitle,
 } from '@gtk-js/adwaita';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { type TranslateFn, useI18n } from '../i18n';
 import { ProviderAvatar } from '../providers';
 import { host } from '../ui';
 import { ErrorDialog } from './ErrorDialog';
@@ -50,16 +51,17 @@ function uniqueName(base: string, existing: string[]): string {
 
 /** The providers to pick from. Bare, without its title and description, under the login page's welcome. */
 function ProviderPicker({ bare, onPick }: { bare?: boolean; onPick(id: ProviderId): void }) {
+  const { t } = useI18n();
   return (
     <AdwPreferencesGroup
-      title={bare ? undefined : 'Server Type'}
-      description={bare ? undefined : 'Choose where the files you want to sync are stored.'}
+      title={bare ? undefined : t('login.serverTypeTitle')}
+      description={bare ? undefined : t('login.serverTypeDescription')}
     >
       {PROVIDERS.map((p) => (
         <AdwActionRow
           key={p.id}
           title={p.label}
-          subtitle={p.auth === 'oauth' ? 'Sign in with your browser' : 'Sign in with a password'}
+          subtitle={p.auth === 'oauth' ? t('login.auth.oauth') : t('login.auth.credentials')}
           activatable
           onActivated={() => onPick(p.id)}
           data-provider={p.id}
@@ -76,12 +78,34 @@ function ProviderPicker({ bare, onPick }: { bare?: boolean; onPick(id: ProviderI
  * requires its "G" and a Sign in with Google label there.
  */
 function GoogleSignIn() {
+  const { t } = useI18n();
   return (
     <GtkBox spacing={8}>
       <GtkImage iconName="GoogleG" pixelSize={16} valign="center" />
-      <GtkLabel label="Sign in with Google" />
+      <GtkLabel label={t('login.googleSignIn')} />
     </GtkBox>
   );
+}
+
+function fieldLabel(field: ProviderDefinition['fields'][number], t: TranslateFn): string {
+  switch (field.id) {
+    case 'url':
+      return t('provider.field.url');
+    case 'username':
+      return t('provider.field.username');
+    case 'password':
+      return t('provider.field.password');
+    case 'totp':
+      return t('provider.field.totp');
+    case 'clientId':
+      return t('provider.field.clientId');
+    case 'clientSecret':
+      return t('provider.field.clientSecret');
+    case 'service':
+      return t('provider.field.service');
+    case 'loginToken':
+      return t('provider.field.loginToken');
+  }
 }
 
 function fieldRow(
@@ -90,10 +114,11 @@ function fieldRow(
   setValue: (id: ProviderFieldId, value: string) => void,
   error: string | undefined,
   onSubmit: () => void,
+  t: TranslateFn,
 ) {
   const value = values[field.id] ?? '';
   const common = {
-    title: field.label,
+    title: fieldLabel(field, t),
     className: error ? 'error' : undefined,
     tooltipText: error,
     'data-field': field.id,
@@ -156,6 +181,7 @@ function LoginFlow({
   onLoggedIn(name: string): void;
   onFailed(error: ActionError): void;
 }) {
+  const { locale, t } = useI18n();
   const alto = useAlto();
   const remoteNames = useAltoState((s) => s.remotes.map((r) => r.name));
   const logins = useAltoState((s) => s.logins);
@@ -176,8 +202,8 @@ function LoginFlow({
     provider.label;
   const google = providerId === 'gdrive';
   const validation = useMemo(
-    () => validateLoginForm(providerId, name.trim(), values, takenNames),
-    [providerId, name, values, takenNames],
+    () => validateLoginForm(providerId, name.trim(), values, takenNames, locale),
+    [providerId, name, values, takenNames, locale],
   );
   const login = logins.find((l) => l.name === name.trim());
 
@@ -238,17 +264,25 @@ function LoginFlow({
     rows
       .filter(({ field }) => !!field.advanced === advanced)
       .map(({ field, error }) =>
-        fieldRow(field, values, (id, v) => setValues((current) => ({ ...current, [id]: v })), error, submit),
+        fieldRow(field, values, (id, v) => setValues((current) => ({ ...current, [id]: v })), error, submit, t),
       );
   const advancedRows = fieldRows(true);
   const advancedHelp =
-    provider.advancedHelp ??
-    (provider.oauth && {
-      title: 'Custom Client',
-      description: 'Use your own OAuth client instead of Alto’s.',
-      url: provider.oauth.customClientHelpUrl,
-      linkLabel: 'Learn how to make one',
-    });
+    providerId === 'jottacloud' && provider.advancedHelp
+      ? {
+          title: t('login.jottacloud.tokenTitle'),
+          description: t('login.jottacloud.tokenDescription'),
+          url: provider.advancedHelp.url,
+          linkLabel: t('login.jottacloud.tokenLink'),
+        }
+      : provider.oauth
+        ? {
+            title: t('login.oauth.customClientTitle'),
+            description: t('login.oauth.customClientDescription'),
+            url: provider.oauth.customClientHelpUrl,
+            linkLabel: t('login.oauth.customClientLink'),
+          }
+        : undefined;
 
   const formPage = (
     <AdwToolbarView
@@ -266,14 +300,14 @@ function LoginFlow({
                   justify="center"
                   label={
                     browser
-                      ? `Alto will open your browser so you can sign in to ${signInTo}.`
-                      : `Enter the details of your ${provider.label} account.`
+                      ? t('login.browserSubtitle', { provider: signInTo })
+                      : t('login.credentialsSubtitle', { provider: provider.label })
                   }
                 />
               </GtkBox>
               <AdwPreferencesGroup>
                 <AdwEntryRow
-                  title="Name"
+                  title={t('login.nameLabel')}
                   text={name}
                   className={nameError ? 'error' : undefined}
                   tooltipText={nameError}
@@ -288,7 +322,7 @@ function LoginFlow({
                   {/* Only the toggle: the fields go below it, so it can be centered over them. */}
                   <GtkExpander
                     halign="center"
-                    labelWidget={<GtkLabel className="dim-label alto-advanced-label" label="Advanced" />}
+                    labelWidget={<GtkLabel className="dim-label alto-advanced-label" label={t('login.advanced')} />}
                     expanded={showAdvanced}
                     onExpandedChanged={setShowAdvanced}
                     data-action="advanced"
@@ -339,7 +373,7 @@ function LoginFlow({
               >
                 <GtkBox spacing={6}>
                   {busy && <GtkSpinner spinning valign="center" />}
-                  {google ? <GoogleSignIn /> : <GtkLabel label={busy ? 'Logging in…' : 'Log in'} />}
+                  {google ? <GoogleSignIn /> : <GtkLabel label={busy ? t('login.loggingIn') : t('login.logIn')} />}
                 </GtkBox>
               </GtkButton>
             </GtkBox>
@@ -355,11 +389,9 @@ function LoginFlow({
       topBars={<AdwHeaderBar showBackButton={false} titleWidget={<GtkWindowTitle title={provider.label} />} />}
       content={
         <AdwStatusPage
-          title={`Authenticating to ${signInTo}…`}
+          title={t('login.authenticatingTitle', { provider: signInTo })}
           description={
-            login?.status === 'verifying'
-              ? 'Checking the connection…'
-              : "Follow the link that opened in your browser, and come back once you've finished."
+            login?.status === 'verifying' ? t('login.verifyingDescription') : t('login.browserWaitingDescription')
           }
         >
           <GtkBox orientation="vertical" spacing={12} halign="center">
@@ -371,14 +403,14 @@ function LoginFlow({
                 </GtkButton>
               ) : (
                 <GtkButton
-                  label="Open Link Again"
+                  label={t('login.openLinkAgain')}
                   className="pill"
                   halign="center"
                   onClicked={() => void host.openUrl(login.authUrl!)}
                 />
               ))}
             <GtkButton
-              label="Cancel"
+              label={t('common.cancel')}
               className="pill"
               halign="center"
               onClicked={() => {
@@ -403,7 +435,7 @@ function LoginFlow({
               hasFrame={false}
               primary
               menuModel={welcome.menu}
-              tooltipText="Main Menu"
+              tooltipText={t('menu.mainTooltip')}
             />
           }
         />
@@ -413,8 +445,8 @@ function LoginFlow({
           <GtkBox orientation="vertical" spacing={12} halign="center">
             <GtkImage iconName="ComHunterwittenbornAlto" pixelSize={96} />
             <GtkBox orientation="vertical" spacing={6}>
-              <GtkLabel className="title-1" label="Welcome to Alto" wrap justify="center" />
-              <GtkLabel className="dim-label" label="Let's get set up." wrap justify="center" />
+              <GtkLabel className="title-1" label={t('login.welcomeTitle')} wrap justify="center" />
+              <GtkLabel className="dim-label" label={t('login.welcomeSubtitle')} wrap justify="center" />
             </GtkBox>
           </GtkBox>
           <ProviderPicker bare onPick={pick} />
@@ -424,7 +456,7 @@ function LoginFlow({
   ) : (
     <AdwToolbarView
       style={{ height: '100%' }}
-      topBars={<AdwHeaderBar titleWidget={<GtkWindowTitle title="Add Account" />} />}
+      topBars={<AdwHeaderBar titleWidget={<GtkWindowTitle title={t('login.addAccountTitle')} />} />}
       content={
         <AdwPreferencesPage>
           <ProviderPicker onPick={pick} />
@@ -439,7 +471,7 @@ function LoginFlow({
       onStackChange={setStack}
       style={{ height: '100%' }}
       pages={[
-        { tag: 'providers', title: welcome ? 'Alto' : 'Add Account', children: providersPage },
+        { tag: 'providers', title: welcome ? 'Alto' : t('login.addAccountTitle'), children: providersPage },
         { tag: 'form', title: provider.label, children: formPage },
         { tag: 'browser', title: provider.label, canPop: false, children: browserPage },
       ]}
@@ -468,6 +500,7 @@ export function LoginDialog({
   onClosed(): void;
   onLoggedIn(name: string): void;
 }) {
+  const { t } = useI18n();
   // A fresh flow each time, once the dialog has animated out, so it doesn't navigate back while closing.
   const [flow, setFlow] = useState(0);
   const [failure, setFailure] = useState<ActionError | null>(null);
@@ -475,7 +508,7 @@ export function LoginDialog({
     <>
       <AdwDialog
         visible={visible}
-        title="Add Account"
+        title={t('login.addAccountTitle')}
         contentWidth={440}
         contentHeight={620}
         onClosed={onClosed}
