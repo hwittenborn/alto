@@ -17,6 +17,7 @@ import {
   GtkSpinner,
   GtkWindowTitle,
 } from '@gtk-js/adwaita';
+import { type TranslateFn, useI18n } from '../i18n';
 import { ProviderAvatar, providerLabel } from '../providers';
 
 /** What an account is up to: syncing, needing attention, or offline. `badge`: in an avatar's corner. */
@@ -71,12 +72,15 @@ function RemoteRow({ remote, rail, moving }: { remote: RemoteView; rail: boolean
 }
 
 /** The primary menu (in the sidebar, or the login page without accounts). */
-export function buildMainMenu(actions: { onPreferences(): void; onAbout(): void; onQuit(): void }): GtkMenuModel {
+export function buildMainMenu(
+  actions: { onPreferences(): void; onAbout(): void; onQuit(): void },
+  t: TranslateFn,
+): GtkMenuModel {
   return [
-    [{ label: 'Preferences', accel: 'Ctrl+,', onActivate: actions.onPreferences }],
+    [{ label: t('menu.preferences'), accel: 'Ctrl+,', onActivate: actions.onPreferences }],
     [
-      { label: 'About Alto', onActivate: actions.onAbout },
-      { label: 'Quit', accel: 'Ctrl+Q', onActivate: actions.onQuit },
+      { label: t('menu.about'), onActivate: actions.onAbout },
+      { label: t('menu.quit'), accel: 'Ctrl+Q', onActivate: actions.onQuit },
     ],
   ];
 }
@@ -113,12 +117,13 @@ export function Sidebar({
   onAbout,
   onQuit,
 }: SidebarProps) {
+  const { t } = useI18n();
   const remotes = useRemotes();
   const selectedIndex = remotes.findIndex((r) => r.name === selected);
 
-  const menu = buildMainMenu({ onPreferences, onAbout, onQuit });
+  const menu = buildMainMenu({ onPreferences, onAbout, onQuit }, t);
   const menuButton = (
-    <GtkMenuButton iconName="OpenMenu" hasFrame={false} primary menuModel={menu} tooltipText="Main Menu" />
+    <GtkMenuButton iconName="OpenMenu" hasFrame={false} primary menuModel={menu} tooltipText={t('menu.mainTooltip')} />
   );
 
   return (
@@ -136,7 +141,12 @@ export function Sidebar({
               showEndTitleButtons={showWindowControls}
               titleWidget={<GtkWindowTitle title="Alto" />}
               start={
-                <GtkButton iconName="ListAdd" hasFrame={false} tooltipText="Add Account" onClicked={onAddAccount} />
+                <GtkButton
+                  iconName="ListAdd"
+                  hasFrame={false}
+                  tooltipText={t('sidebar.addAccount')}
+                  onClicked={onAddAccount}
+                />
               }
               end={menuButton}
             />
@@ -160,7 +170,7 @@ export function Sidebar({
                 </GtkListBoxRow>
               ))}
               {(rail || moving) && (
-                <GtkListBoxRow selectable={false} tooltipText="Add Account" className="alto-rail-only">
+                <GtkListBoxRow selectable={false} tooltipText={t('sidebar.addAccount')} className="alto-rail-only">
                   {/* Lined up with the avatars, so it's centered in the narrow sidebar. */}
                   <GtkBox className="alto-add-row">
                     <GtkImage iconName="ListAdd" valign="center" />

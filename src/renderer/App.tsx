@@ -29,6 +29,7 @@ import { FolderList } from './components/FolderList';
 import { FolderPage } from './components/FolderPage';
 import { LoginDialog, LoginPage } from './components/LoginDialog';
 import { buildMainMenu, Sidebar } from './components/Sidebar';
+import { I18nContext, I18nProvider, useI18n } from './i18n';
 import { host, ToastProvider, useRetained, useToast } from './ui';
 
 const client = createAltoClient(window.altoTransport);
@@ -289,6 +290,7 @@ interface ContentProps {
 }
 
 function RemoteContent({ remoteName, stack, setStack, collapsed, sidebarButton, onAddFolder }: ContentProps) {
+  const { t } = useI18n();
   const alto = useAlto();
   const remote = useRemote(remoteName);
   const folders = useAltoState((s) => s.folders.filter((f) => f.remote === remoteName).map((f) => f.id));
@@ -307,10 +309,10 @@ function RemoteContent({ remoteName, stack, setStack, collapsed, sidebarButton, 
 
   const remoteMenu: GtkMenuModel = [
     [
-      { label: 'Add Folder…', accel: 'Ctrl+N', onActivate: onAddFolder },
-      { label: 'Sync Now', onActivate: () => void alto.syncRemote(remoteName) },
+      { label: t('remote.addFolder'), accel: 'Ctrl+N', onActivate: onAddFolder },
+      { label: t('common.syncNow'), onActivate: () => void alto.syncRemote(remoteName) },
     ],
-    [{ label: 'Remove Account…', onActivate: () => setConfirmDelete(true) }],
+    [{ label: t('remote.removeAccount'), onActivate: () => setConfirmDelete(true) }],
   ];
 
   const pages = [
@@ -326,7 +328,12 @@ function RemoteContent({ remoteName, stack, setStack, collapsed, sidebarButton, 
               start={sidebarButton}
               titleWidget={<GtkWindowTitle title={remoteName} subtitle={remote?.account ?? undefined} />}
               end={
-                <GtkMenuButton iconName="OpenMenu" hasFrame={false} menuModel={remoteMenu} tooltipText="Account Menu" />
+                <GtkMenuButton
+                  iconName="OpenMenu"
+                  hasFrame={false}
+                  menuModel={remoteMenu}
+                  tooltipText={t('menu.accountTooltip')}
+                />
               }
             />
           }
@@ -360,32 +367,35 @@ function RemoteContent({ remoteName, stack, setStack, collapsed, sidebarButton, 
       <AdwNavigationView pages={pages} stack={stack} onStackChange={setStack} style={{ height: '100%' }} />
       <AdwAlertDialog
         visible={confirmDelete}
-        heading={`Remove '${remoteName}'?`}
-        body="Its folders will stop syncing. No files are deleted, on this computer or on the server."
+        heading={t('remote.removeConfirm.heading', { name: remoteName })}
+        body={t('remote.removeConfirm.body')}
         responses={[
-          { id: 'cancel', label: 'Cancel' },
-          { id: 'delete', label: 'Remove', appearance: 'destructive' },
+          { id: 'cancel', label: t('common.cancel') },
+          { id: 'delete', label: t('common.remove'), appearance: 'destructive' },
         ]}
         defaultResponse="cancel"
         closeResponse="cancel"
         onResponse={(id) => {
           setConfirmDelete(false);
           if (id === 'delete') {
-            void alto.deleteRemote(remoteName).then(() => toast(`Removed '${remoteName}'`));
+            void alto.deleteRemote(remoteName).then(() => toast(t('remote.removedToast', { name: remoteName })));
           }
         }}
       />
       <AdwAlertDialog
         visible={stopping !== null}
-        heading={stopShown ? `Stop Syncing '${baseName(stopShown.localPath) || '/'}'?` : ''}
+        heading={stopShown ? t('folder.stopConfirm.heading', { name: baseName(stopShown.localPath) || '/' }) : ''}
         body={
           stopShown
-            ? `'${formatLocalPath(stopShown.localPath, home)}' and '${remoteName}:${formatRemotePath(stopShown.remotePath)}' will no longer be kept in sync. No files are deleted, and you can add the folder again at any time.`
+            ? t('folder.stopConfirm.body', {
+                local: formatLocalPath(stopShown.localPath, home),
+                remote: `${remoteName}:${formatRemotePath(stopShown.remotePath)}`,
+              })
             : ''
         }
         responses={[
-          { id: 'cancel', label: 'Cancel' },
-          { id: 'stop', label: 'Stop Syncing', appearance: 'destructive' },
+          { id: 'cancel', label: t('common.cancel') },
+          { id: 'stop', label: t('folder.stopSyncingButton'), appearance: 'destructive' },
         ]}
         defaultResponse="cancel"
         closeResponse="cancel"
@@ -419,19 +429,20 @@ function FolderPageView({
   sidebarButton: ReactNode;
   onStopSyncing(folder: FolderView): void;
 }) {
+  const { t } = useI18n();
   const alto = useAlto();
   const home = useHomeDir();
   const folder = useRetainedFolder(id);
   if (!folder) return null;
   const menu: GtkMenuModel = [
     [
-      { label: 'Open Folder', onActivate: () => void host.openPath(folder.localPath) },
+      { label: t('folder.openFolder'), onActivate: () => void host.openPath(folder.localPath) },
       {
-        label: folder.paused ? 'Resume Syncing' : 'Pause Syncing',
+        label: folder.paused ? t('folder.resumeSyncing') : t('folder.pauseSyncing'),
         onActivate: () => void alto.setFolderPaused(folder.id, !folder.paused),
       },
     ],
-    [{ label: 'Stop Syncing…', onActivate: () => onStopSyncing(folder) }],
+    [{ label: t('folder.stopSyncingMenu'), onActivate: () => onStopSyncing(folder) }],
   ];
   return (
     <AdwToolbarView
@@ -451,10 +462,15 @@ function FolderPageView({
               <GtkButton
                 iconName="ViewRefresh"
                 hasFrame={false}
-                tooltipText="Sync Now"
+                tooltipText={t('common.syncNow')}
                 onClicked={() => void alto.syncNow(folder.id)}
               />
-              <GtkMenuButton iconName="OpenMenu" hasFrame={false} menuModel={menu} tooltipText="Folder Menu" />
+              <GtkMenuButton
+                iconName="OpenMenu"
+                hasFrame={false}
+                menuModel={menu}
+                tooltipText={t('menu.folderTooltip')}
+              />
             </>
           }
         />
@@ -466,6 +482,7 @@ function FolderPageView({
 
 /** The app. */
 function Shell() {
+  const { t } = useI18n();
   const ready = useAltoState((s) => s.ready);
   const error = useAltoState((s) => s.error);
   const remotes = useAltoState((s) => s.remotes.map((r) => r.name));
@@ -557,12 +574,15 @@ function Shell() {
 
   const mainMenu = useMemo(
     () =>
-      buildMainMenu({
-        onPreferences: () => setDialog('preferences'),
-        onAbout: () => setDialog('about'),
-        onQuit: host.quit,
-      }),
-    [],
+      buildMainMenu(
+        {
+          onPreferences: () => setDialog('preferences'),
+          onAbout: () => setDialog('about'),
+          onQuit: host.quit,
+        },
+        t,
+      ),
+    [t],
   );
 
   if (error) {
@@ -571,8 +591,8 @@ function Shell() {
         style={{ height: '100%' }}
         topBars={<AdwHeaderBar titleWidget={<GtkWindowTitle title="Alto" />} />}
         content={
-          <AdwStatusPage iconName="DialogError" title="Unknown Error" description={error}>
-            <GtkButton label="Quit" className="pill" halign="center" onClicked={host.quit} />
+          <AdwStatusPage iconName="DialogError" title={t('common.unknownError')} description={error}>
+            <GtkButton label={t('common.quit')} className="pill" halign="center" onClicked={host.quit} />
           </AdwStatusPage>
         }
       />
@@ -594,7 +614,7 @@ function Shell() {
       iconName="SidebarShow"
       hasFrame={false}
       active={!rail}
-      tooltipText="Toggle Sidebar"
+      tooltipText={t('sidebar.toggleTooltip')}
       onToggled={toggleRail}
     />
   );
@@ -682,6 +702,8 @@ function Shell() {
 
 /** Shows unexpected renderer errors instead of a blank window. */
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  static contextType = I18nContext;
+  declare context: React.ContextType<typeof I18nContext>;
   state = { error: null as Error | null };
 
   static getDerivedStateFromError(error: Error) {
@@ -690,11 +712,12 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 
   render() {
     if (this.state.error) {
+      const { t } = this.context;
       return (
         <ErrorDialog
           error={{
-            message: 'Unknown Error',
-            body: 'An unknown error has occurred while running. This is an internal issue with Alto and should be reported.\n\nThe following backtrace may help with debugging the issue - note that it may contain information such as login tokens/keys, so avoid posting the information publicly:',
+            message: t('common.unknownError'),
+            body: t('errorBoundary.body'),
             detail: `${this.state.error.message}\n\n${this.state.error.stack ?? ''}`,
           }}
           onClose={() => this.setState({ error: null })}
@@ -713,26 +736,28 @@ export default function App() {
   return (
     <AdwaitaProvider style={{ height: '100%' }} icons={icons}>
       <AltoProvider client={client}>
-        <GtkWindow
-          allocateShadow
-          draggableRegions
-          maximized={noShadow}
-          style={{ height: '100%' }}
-          // The shadow is the frame's insets: the compositor uses them for the
-          // input region, tiling and snapping.
-          onShadowWidthChanged={(width) =>
-            window.electronAPI.send('window:set-decoration-insets', width, width, width, width)
-          }
-          onClose={() => window.electronAPI.send('window:close')}
-          onMinimize={() => window.electronAPI.send('window:minimize')}
-          onMaximize={() => window.electronAPI.send('window:toggle-maximized')}
-        >
-          <ToastProvider>
-            <ErrorBoundary>
-              <Shell />
-            </ErrorBoundary>
-          </ToastProvider>
-        </GtkWindow>
+        <I18nProvider>
+          <GtkWindow
+            allocateShadow
+            draggableRegions
+            maximized={noShadow}
+            style={{ height: '100%' }}
+            // The shadow is the frame's insets: the compositor uses them for the
+            // input region, tiling and snapping.
+            onShadowWidthChanged={(width) =>
+              window.electronAPI.send('window:set-decoration-insets', width, width, width, width)
+            }
+            onClose={() => window.electronAPI.send('window:close')}
+            onMinimize={() => window.electronAPI.send('window:minimize')}
+            onMaximize={() => window.electronAPI.send('window:toggle-maximized')}
+          >
+            <ToastProvider>
+              <ErrorBoundary>
+                <Shell />
+              </ErrorBoundary>
+            </ToastProvider>
+          </GtkWindow>
+        </I18nProvider>
       </AltoProvider>
     </AdwaitaProvider>
   );

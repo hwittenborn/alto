@@ -1,0 +1,262 @@
+export const en = {
+  // Common / actions
+  'common.cancel': 'Cancel',
+  'common.ok': 'OK',
+  'common.add': 'Add',
+  'common.create': 'Create',
+  'common.remove': 'Remove',
+  'common.delete': 'Delete',
+  'common.restore': 'Restore',
+  'common.dismiss': 'Dismiss',
+  'common.quit': 'Quit',
+  'common.open': 'Open',
+  'common.syncNow': 'Sync Now',
+  'common.unknownError': 'Unknown Error',
+
+  // Time
+  'time.justNow': 'just now',
+  'time.lastChecked': 'Last checked {time}',
+
+  // Folder / sync status (describe.ts)
+  'status.checking': 'Checking for changes…',
+  'status.syncing': 'Syncing…',
+  'status.syncingItems': 'Syncing {count} items…',
+  'status.offline': 'Unable to connect to the server. Retrying…',
+  'status.errorFallback': 'An error occurred.',
+  'status.paused': 'Syncing is paused.',
+  'status.awaiting': 'Awaiting sync check…',
+  'status.synced': 'Files are synced.',
+
+  // Transfer operations (describe.ts)
+  'op.upload.one': "Uploading '{name}'…",
+  'op.upload.many': 'Uploading {count} files…',
+  'op.download.one': "Downloading '{name}'…",
+  'op.download.many': 'Downloading {count} files…',
+  'op.deleteLocal.one': "Removing '{name}'…",
+  'op.deleteLocal.many': 'Removing {count} items…',
+  'op.deleteRemote.one': "Removing '{name}' from the server…",
+  'op.deleteRemote.many': 'Removing {count} items from the server…',
+  'op.mkdirLocal.one': "Creating '{name}'…",
+  'op.mkdirLocal.many': 'Creating {count} folders…',
+  'op.mkdirRemote.one': "Creating '{name}' on the server…",
+  'op.mkdirRemote.many': 'Creating {count} folders on the server…',
+  'op.verify.one': "Comparing '{name}'…",
+  'op.verify.many': 'Comparing {count} files…',
+
+  // Progress (describe.ts)
+  'progress.bytes': '{done} of {total}',
+  'progress.bytesWithSpeed': '{done} of {total} · {speed}/s',
+  'progress.count.one': '{done} of {total} item',
+  'progress.count.many': '{done} of {total} items',
+
+  // Overall / tray status (describe.ts & tray.ts)
+  'overall.none': 'No folders are being synced.',
+  'overall.syncingOne': "Syncing '{name}'…",
+  'overall.syncingMany': 'Syncing {count} folders…',
+  'overall.paused': 'Syncing is paused.',
+  'overall.offlineOne': "Unable to connect to '{remote}'.",
+  'overall.offlineMany': 'Unable to connect to {count} servers.',
+  'overall.awaiting': 'Awaiting sync checks…',
+  'overall.done': 'All files are synced.',
+  'tray.tooltip': 'Alto — {message}',
+
+  // Attention / conflicts / issues (describe.ts & attention.ts)
+  'attention.one': '1 item needs your attention.',
+  'attention.many': '{count} items need your attention.',
+  'conflict.typeMismatch': "'{name}' is a file on one side and a folder on the other.",
+  'conflict.bothCreated': "Different items named '{name}' were added here and on the server.",
+  'conflict.bothModified': "'{name}' was changed both here and on the server since the last sync.",
+  'issue.massDeletion.local.title': '{count} files were deleted on the server',
+  'issue.massDeletion.local.subtitle': 'Confirm before they are also deleted on this computer.',
+  'issue.massDeletion.remote.title': '{count} files were deleted on this computer',
+  'issue.massDeletion.remote.subtitle': 'Confirm before they are also deleted on the server.',
+
+  'notice.massDeletion.local':
+    '{count} files were deleted on the server. Confirm before they are also deleted in {where}.',
+  'notice.massDeletion.remote':
+    '{count} files were deleted in {where}. Confirm before they are also deleted on the server.',
+  'notice.conflict.one': "'{name}' was changed both here and on the server.",
+  'notice.conflict.many': '{count} files were changed both here and on the server.',
+  'notice.title.deletions': 'Confirm deletions',
+  'notice.title.conflict': 'Sync conflict in {where}',
+  'notice.title.conflicts': 'Sync conflicts in {where}',
+
+  // Validation (validation.ts & exclusions.ts)
+  'validation.remoteName.required': 'A name is required.',
+  'validation.remoteName.exists': 'Name already exists.',
+  'validation.remoteName.invalid':
+    "Invalid name. Names must:\n- Only contain numbers, letters, '_', '-', '.', and spaces\n- Not start with '-' or a space\n- Not end with a space",
+  'validation.serverUrl.required': 'A server URL is required.',
+  'validation.serverUrl.invalid': 'Invalid server URL ({reason}).',
+  'validation.serverUrl.invalidFallback': 'invalid URL',
+  'validation.serverUrl.unknownScheme': 'Invalid server URL (unknown server scheme {scheme}).',
+  'validation.serverUrl.noDomain': 'Invalid server URL (no domain specified).',
+  'validation.serverUrl.hasPassword': 'Invalid server URL (password was specified).',
+  'validation.serverUrl.davSuffix': "Don't specify '{suffix}' as part of the URL.",
+  'validation.totp.digitsOnly': 'The provided 2FA code is invalid (should only contain digits).',
+  'validation.totp.length': 'The provided 2FA code is invalid (should be 6 digits long).',
+  'validation.jottacloudToken.invalid': 'This isn’t a personal login token. Copy the whole token, and try again.',
+  'validation.select.required': 'Choose one of the options.',
+  'validation.field.required': 'This field is required.',
+  'validation.oauth.missingSecret': 'Enter a client secret to use a custom client.',
+  'validation.oauth.missingId': 'Enter a client ID to use a custom client.',
+  'validation.exclusion.empty': "The pattern can't be empty.",
+  'validation.exclusion.lineBreaks': "The pattern can't contain line breaks.",
+  'validation.exclusion.leadingSpace': "The pattern can't start with a space.",
+  'validation.exclusion.unclosedBracket': "The pattern has an unclosed '['.",
+
+  // Main process
+  'main.backgroundNotice': 'Alto keeps syncing in the background. Use Quit from the menu to stop it.',
+  'main.selectFolderTitle': 'Choose a Folder',
+  'main.rcloneNotRunning': 'Alto is not running',
+  'main.rcloneTooOld': 'rclone {version} is too old for Alto. Please install rclone 1.70 or newer.',
+  'main.rcloneExited': 'rclone stopped unexpectedly (exit code {code}). Restart Alto to continue syncing.',
+
+  // Shell / App.tsx
+  'menu.preferences': 'Preferences',
+  'menu.about': 'About Alto',
+  'menu.quit': 'Quit',
+  'menu.mainTooltip': 'Main Menu',
+  'menu.accountTooltip': 'Account Menu',
+  'menu.folderTooltip': 'Folder Menu',
+  'sidebar.addAccount': 'Add Account',
+  'sidebar.toggleTooltip': 'Toggle Sidebar',
+
+  'remote.addFolder': 'Add Folder…',
+  'remote.removeAccount': 'Remove Account…',
+  'remote.removeConfirm.heading': "Remove '{name}'?",
+  'remote.removeConfirm.body': 'Its folders will stop syncing. No files are deleted, on this computer or on the server.',
+  'remote.removedToast': "Removed '{name}'",
+
+  'folder.openFolder': 'Open Folder',
+  'folder.resumeSyncing': 'Resume Syncing',
+  'folder.pauseSyncing': 'Pause Syncing',
+  'folder.stopSyncingMenu': 'Stop Syncing…',
+  'folder.stopSyncingButton': 'Stop Syncing',
+  'folder.stopConfirm.heading': "Stop Syncing '{name}'?",
+  'folder.stopConfirm.body':
+    "'{local}' and '{remote}' will no longer be kept in sync. No files are deleted, and you can add the folder again at any time.",
+
+  'errorBoundary.body':
+    'An unknown error has occurred while running. This is an internal issue with Alto and should be reported.\n\nThe following backtrace may help with debugging the issue - note that it may contain information such as login tokens/keys, so avoid posting the information publicly:',
+
+  // FolderList
+  'folderList.emptyTitle': 'No Synced Folders',
+  'folderList.emptyDescription': 'Pick a folder on this computer to keep in sync with {remote}.',
+  'folderList.addFolder': 'Add Folder',
+  'folderList.usageUsedTotal': '{used} of {total} used',
+  'folderList.usageUsed': '{used} used',
+  'folderList.title': 'Folders',
+
+  // FolderPage
+  'folderPage.exclusions.title': 'File/Folder Exclusions',
+  'folderPage.exclusions.description':
+    "Matching files and folders aren't synced. Patterns use .gitignore syntax (like *.tmp or build/) and are shared with every device syncing this folder.",
+  'folderPage.exclusions.addTooltip': 'Add Exclusion',
+  'folderPage.exclusions.pattern': 'Pattern',
+  'folderPage.exclusions.saveError': 'Unable to save the exclusions: {error}',
+  'folderPage.issues.title': 'Issues',
+  'folderPage.issues.description': 'These items need your attention before they can be synced.',
+  'folderPage.details.title': 'Details',
+  'folderPage.details.localFolder': 'Local folder',
+  'folderPage.details.remoteFolder': 'Remote folder',
+  'folderPage.footerNote':
+    'Deleted local files are moved to the trash. Files changed on both sides are never overwritten without asking.',
+
+  // AddFolderDialog
+  'addFolder.title': 'Add Folder',
+  'addFolder.localTitle': 'Local folder',
+  'addFolder.localDescription': 'The folder on this computer to keep in sync.',
+  'addFolder.folderLabel': 'Folder',
+  'addFolder.chooseFolderTooltip': 'Choose a Folder',
+  'addFolder.remoteTitle': 'Remote folder',
+  'addFolder.remoteDescription': 'The folder on {remote} to keep it in sync with.',
+  'addFolder.newFolderTooltip': 'New Folder',
+  'addFolder.newFolderHeading': 'New Folder',
+  'addFolder.newFolderBody': "In '/{dir}' on {remote}.",
+  'addFolder.newFolderName': 'Folder Name',
+  'addFolder.newFolderSlashError': "Folder names can't contain “/”.",
+  'addFolder.newFolderExistsError': 'A folder with that name already exists.',
+  'addFolder.syncingToast': "Syncing '{name}'",
+
+  // IssueDialog
+  'issue.item.missing': 'Missing',
+  'issue.item.folder': 'Folder',
+  'issue.item.file': '{size}, modified {when}',
+  'issue.conflict.gone':
+    'Neither the local item nor the remote item exists anymore. This error will now be removed.',
+  'issue.conflict.localOnly': 'Only the local item exists now, so it will be synced to the remote.',
+  'issue.conflict.remoteOnly': 'Only the remote item exists now, so it will be synced to the local machine.',
+  'issue.error.heading': 'Dismiss Error?',
+  'issue.error.body': "{message}\n\nIt's shown again if it happens on the next sync.",
+  'issue.massDeletion.localHeading': 'Delete {count} files on this computer?',
+  'issue.massDeletion.remoteHeading': 'Delete {count} files on the server?',
+  'issue.massDeletion.localBody':
+    '{count} of {total} synced files were deleted on the server. Delete them here as well, or restore them on the server?',
+  'issue.massDeletion.remoteBody':
+    '{count} of {total} synced files were deleted on this computer. Delete them on the server as well, or restore them here?',
+  'issue.massDeletion.deletingToast': 'Deleting files…',
+  'issue.massDeletion.restoringToast': 'Restoring files…',
+  'issue.conflict.heading': 'Choose Which Version to Keep',
+  'issue.conflict.keepRemote': 'Keep Remote',
+  'issue.conflict.keepLocal': 'Keep Local',
+  'issue.conflict.keepBoth': 'Keep Both',
+  'issue.conflict.localLabel': 'Local: {description}',
+  'issue.conflict.remoteLabel': 'Remote: {description}',
+  'issue.conflict.keepBothHint': '“Keep Both” renames the local file, so both versions are kept on both sides.',
+  'issue.conflict.savedCopyToast': "Saved your version as '{name}'",
+  'issue.conflict.keptLocalToast': "Kept the local version of '{path}'",
+  'issue.conflict.keptRemoteToast': "Kept the remote version of '{path}'",
+
+  // LoginDialog
+  'login.serverTypeTitle': 'Server Type',
+  'login.serverTypeDescription': 'Choose where the files you want to sync are stored.',
+  'login.auth.oauth': 'Sign in with your browser',
+  'login.auth.credentials': 'Sign in with a password',
+  'login.googleSignIn': 'Sign in with Google',
+  'login.nameLabel': 'Name',
+  'login.browserSubtitle': 'Alto will open your browser so you can sign in to {provider}.',
+  'login.credentialsSubtitle': 'Enter the details of your {provider} account.',
+  'login.advanced': 'Advanced',
+  'login.loggingIn': 'Logging in…',
+  'login.logIn': 'Log in',
+  'login.authenticatingTitle': 'Authenticating to {provider}…',
+  'login.verifyingDescription': 'Checking the connection…',
+  'login.browserWaitingDescription':
+    "Follow the link that opened in your browser, and come back once you've finished.",
+  'login.openLinkAgain': 'Open Link Again',
+  'login.welcomeTitle': 'Welcome to Alto',
+  'login.welcomeSubtitle': "Let's get set up.",
+  'login.addAccountTitle': 'Add Account',
+  'login.oauth.customClientTitle': 'Custom Client',
+  'login.oauth.customClientDescription': 'Use your own OAuth client instead of Alto’s.',
+  'login.oauth.customClientLink': 'Learn how to make one',
+  'login.jottacloud.tokenTitle': 'Login Token',
+  'login.jottacloud.tokenDescription':
+    'Sign in with a personal login token from your account’s security settings instead of your browser. This lets you stay signed in to Jottacloud’s own apps on this computer too.',
+  'login.jottacloud.tokenLink': 'Generate a token',
+
+  // Provider fields
+  'provider.field.url': 'Server URL',
+  'provider.field.username': 'Username',
+  'provider.field.password': 'Password',
+  'provider.field.totp': '2FA Code',
+  'provider.field.clientId': 'Client ID',
+  'provider.field.clientSecret': 'Client Secret',
+  'provider.field.service': 'Service',
+  'provider.field.loginToken': 'Personal Login Token',
+
+  // About & Preferences
+  'about.comments': 'Keep your files in sync with the cloud.',
+  'about.appIconsBy': 'App icons by',
+  'about.providerLogos': 'Provider logos',
+  'preferences.title': 'Preferences',
+  'preferences.general': 'General',
+  'preferences.runInBackground': 'Run in Background',
+  'preferences.runInBackgroundSubtitle': 'Start Alto when you log in and keep syncing without a window',
+  'preferences.language': 'Language',
+  'preferences.languageSystem': 'System Default',
+  'preferences.version': 'Version',
+  'preferences.program': 'Program',
+  'preferences.configuration': 'Configuration',
+} as const;

@@ -1,21 +1,28 @@
+import { isLanguagePreference, type LanguagePreference } from '@alto/core';
 import { app } from 'electron';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { assetPath, configDir } from './paths';
 
-interface Preferences {
+export interface Preferences {
   /** The "still running in the background" notice was shown once. */
   backgroundNoticeShown: boolean;
+  /** UI language preference ('system' detects the OS language, falling back to 'en'). */
+  language: LanguagePreference;
 }
 
 const file = () => path.join(configDir(), 'preferences.json');
 
 export function loadPreferences(): Preferences {
   try {
-    return { backgroundNoticeShown: false, ...JSON.parse(readFileSync(file(), 'utf8')) };
+    const parsed = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Preferences>;
+    return {
+      backgroundNoticeShown: Boolean(parsed.backgroundNoticeShown),
+      language: isLanguagePreference(parsed.language) ? parsed.language : 'system',
+    };
   } catch {
-    return { backgroundNoticeShown: false };
+    return { backgroundNoticeShown: false, language: 'system' };
   }
 }
 
