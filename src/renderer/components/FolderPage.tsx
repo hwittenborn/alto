@@ -175,7 +175,7 @@ function StatusGroup({ folder }: { folder: FolderView }) {
         title={folderStatusText(folder)}
         titleLines={1}
         subtitle={detail ?? undefined}
-        subtitleLines={failed ? 3 : 1}
+        subtitleLines={failed ? 3 : progress ? 2 : 1}
         prefixWidget={<FolderStatusIcon folder={folder} />}
         suffixWidget={
           progress && (

@@ -34,6 +34,12 @@ export interface FolderProgress {
   bytesTotal: number;
   /** Bytes per second. */
   speed: number;
+  /** Estimated remaining seconds, if known. */
+  etaSeconds?: number | null;
+  /** Timestamp (ms) when the current transfer phase started. */
+  startedAt?: number | null;
+  /** True while incremental sync is still discovering subdirectories. */
+  discovering?: boolean;
 }
 
 export interface FolderRuntime {
