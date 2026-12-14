@@ -6,6 +6,7 @@ import { assetPath } from './paths';
 export interface TrayActions {
   open(): void;
   syncNow(): void;
+  togglePauseAll?(paused: boolean): void;
   quit(): void;
 }
 
@@ -32,7 +33,9 @@ export class AltoTray {
     const icon = state.error ? 'warning' : state.overall.kind;
     const message = state.error ? 'An error occurred.' : state.overall.message || 'Awaiting sync checks…';
     const checked = state.overall.lastCheckedAt === null ? null : lastCheckedText(state.overall.lastCheckedAt);
-    const key = `${icon}|${message}|${checked}`;
+    const hasFolders = state.folders.length > 0;
+    const allPaused = hasFolders && state.overall.kind === 'paused';
+    const key = `${icon}|${message}|${checked}|${hasFolders}|${allPaused}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
     if (process.env.ALTO_DEBUG) console.debug(`Tray: ${icon}, ${message} (${checked ?? 'not checked yet'})`);
@@ -56,6 +59,14 @@ export class AltoTray {
         { type: 'separator' },
         { label: 'Open', click: () => this.actions.open() },
         { label: 'Sync Now', click: () => this.actions.syncNow() },
+        ...(hasFolders && this.actions.togglePauseAll
+          ? [
+              {
+                label: allPaused ? 'Resume All' : 'Pause All',
+                click: () => this.actions.togglePauseAll?.(!allPaused),
+              },
+            ]
+          : []),
         { type: 'separator' },
         { label: 'Quit', click: () => this.actions.quit() },
       ]),

@@ -7,15 +7,27 @@ import { assetPath, configDir } from './paths';
 interface Preferences {
   /** The "still running in the background" notice was shown once. */
   backgroundNoticeShown: boolean;
+  /** Maximum number of folders syncing concurrently (1–4). */
+  folderConcurrency: number;
+}
+
+export function clampFolderConcurrency(value: unknown): number {
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return 2;
+  return Math.max(1, Math.min(4, Math.round(num)));
 }
 
 const file = () => path.join(configDir(), 'preferences.json');
 
 export function loadPreferences(): Preferences {
   try {
-    return { backgroundNoticeShown: false, ...JSON.parse(readFileSync(file(), 'utf8')) };
+    const parsed = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Preferences>;
+    return {
+      backgroundNoticeShown: Boolean(parsed.backgroundNoticeShown),
+      folderConcurrency: clampFolderConcurrency(parsed.folderConcurrency),
+    };
   } catch {
-    return { backgroundNoticeShown: false };
+    return { backgroundNoticeShown: false, folderConcurrency: 2 };
   }
 }
 

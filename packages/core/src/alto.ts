@@ -3,7 +3,15 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { overallStatus } from './describe.ts';
 import { EXCLUSION_FILE_NAME, parseExclusionFile, serializeExclusionFile } from './exclusions.ts';
 
-import { baseName, formatLocalPath, isWithin, joinPath, normalizeLocalPath, normalizeRemotePath } from './paths.ts';
+import {
+  baseName,
+  formatLocalPath,
+  formatRemotePath,
+  isWithin,
+  joinPath,
+  normalizeLocalPath,
+  normalizeRemotePath,
+} from './paths.ts';
 import type { Platform } from './platform.ts';
 import {
   buildRemoteConfig,
@@ -184,7 +192,7 @@ export class Alto implements AltoClient {
     setTimeout(() => {
       this.notifyScheduled = false;
       this.notify();
-    }, 50);
+    }, 150);
   }
 
   private setState(partial: Partial<Omit<AltoState, 'revision'>>): void {
@@ -463,6 +471,19 @@ export class Alto implements AltoClient {
     if (!stat) return fail('local-missing', "The local folder doesn't exist");
     if (!stat.isDir) return fail('local-not-dir', 'The local path is a file, not a folder');
     if (localPath === '/') return fail('local-root', "The root folder can't be synced.");
+    if (fs.homeDir && localPath === normalizeLocalPath(fs.homeDir)) {
+      return fail('local-home', "Your home folder can't be synced directly.", {
+        body: 'Choose a subfolder inside it instead, such as Documents.',
+      });
+    }
+    for (const protectedPath of fs.protectedPaths ?? []) {
+      const normalizedProtected = normalizeLocalPath(protectedPath);
+      if (isWithin(localPath, normalizedProtected) || isWithin(normalizedProtected, localPath)) {
+        return fail('local-protected', "This folder contains Alto's own data and can't be synced.", {
+          body: 'Choose a different folder so Alto does not sync its own configuration or cache.',
+        });
+      }
+    }
 
     for (const f of this.config.folders) {
       if (f.localPath === localPath && f.remote === remote && f.remotePath === remotePath) {
@@ -471,14 +492,16 @@ export class Alto implements AltoClient {
       if (isWithin(localPath, f.localPath) || isWithin(f.localPath, localPath)) {
         return fail(
           'local-overlap',
-          `'${formatLocalPath(localPath, fs.homeDir)}' overlaps with a folder that is already being synced.`,
+          `'${formatLocalPath(localPath, fs.homeDir)}' overlaps with '${formatLocalPath(f.localPath, fs.homeDir)}', which is already being synced.`,
           { body: "Synced folders can't be inside one another." },
         );
       }
       if (f.remote === remote && (isWithin(remotePath, f.remotePath) || isWithin(f.remotePath, remotePath))) {
-        return fail('remote-overlap', `'/${remotePath}' overlaps with a remote folder that is already being synced.`, {
-          body: "Synced folders can't be inside one another.",
-        });
+        return fail(
+          'remote-overlap',
+          `'/${remotePath}' overlaps with '${formatRemotePath(f.remotePath)}', which is already being synced.`,
+          { body: "Synced folders can't be inside one another." },
+        );
       }
     }
 
@@ -525,6 +548,24 @@ export class Alto implements AltoClient {
     this.engine.get(id)?.setPaused(paused);
     if (!paused) this.engine.requestSync(id, 0);
     this.notify();
+  }
+
+  async setAllPaused(paused: boolean): Promise<void> {
+    let changed = false;
+    for (const record of this.config.folders) {
+      if (Boolean(record.paused) === paused) continue;
+      record.paused = paused || undefined;
+      this.engine.get(record.id)?.setPaused(paused);
+      if (!paused) this.engine.requestSync(record.id, 0);
+      changed = true;
+    }
+    if (!changed) return;
+    await this.saveConfig();
+    this.notify();
+  }
+
+  setFolderConcurrency(concurrency: number): void {
+    this.engine.setFolderConcurrency(concurrency);
   }
 
   private folderRecord(id: string): FolderRecord {
