@@ -70,6 +70,8 @@ export interface SyncFolderDeps {
   platform: Platform;
   /** Parallel transfers per folder. */
   concurrency: number;
+  /** Optional shared gates across all folders so multi-folder syncs respect global limits. */
+  sharedGates?: SharedTransferGates;
   getRemoteInfo(remote: string, signal?: AbortSignal): Promise<RemoteFsInfo>;
   onChange(): void;
 }
@@ -189,7 +191,7 @@ function sleepWithSignal(ms: number, signal: AbortSignal): Promise<void> {
  * starts at `maxConcurrency`, backs off when the cloud provider throttles,
  * and ramps back up after sustained successes.
  */
-class AdaptiveGate {
+export class AdaptiveGate {
   private activeLimit: number;
   private inFlight = 0;
   private backoffMs = 0;
@@ -266,6 +268,21 @@ class AdaptiveGate {
     this.backoffMs = this.backoffMs === 0 ? 2_000 : Math.min(30_000, this.backoffMs * 2);
     this.cooldownUntil = Math.max(this.cooldownUntil, Date.now() + this.backoffMs);
   }
+}
+
+export interface SharedTransferGates {
+  gate: AdaptiveGate;
+  smallGate: AdaptiveGate;
+  largeGate: AdaptiveGate;
+}
+
+export function createSharedTransferGates(concurrency: number): SharedTransferGates {
+  const clamped = Math.max(1, Math.min(12, Math.round(concurrency)));
+  return {
+    gate: new AdaptiveGate(clamped),
+    smallGate: new AdaptiveGate(clamped),
+    largeGate: new AdaptiveGate(Math.min(clamped, 4)),
+  };
 }
 
 /** Run `fn` across `items` with adaptive concurrency without queuing all closures upfront. */
@@ -373,10 +390,11 @@ export class SyncFolder {
   setConcurrency(concurrency: number): void {
     const clamped = Math.max(1, Math.min(12, Math.round(concurrency)));
     this.deps.concurrency = clamped;
-    if (this.activeGates) {
-      this.activeGates.gate.setMaxConcurrency(clamped);
-      this.activeGates.smallGate.setMaxConcurrency(clamped);
-      this.activeGates.largeGate.setMaxConcurrency(Math.min(clamped, 4));
+    const gates = this.deps.sharedGates ?? this.activeGates;
+    if (gates) {
+      gates.gate.setMaxConcurrency(clamped);
+      gates.smallGate.setMaxConcurrency(clamped);
+      gates.largeGate.setMaxConcurrency(Math.min(clamped, 4));
     }
   }
 
@@ -917,10 +935,8 @@ export class SyncFolder {
     signal.addEventListener('abort', onAbortWake, { once: true });
 
     const concurrency = Math.max(1, this.deps.concurrency);
-    const gate = new AdaptiveGate(concurrency);
-    const smallGate = new AdaptiveGate(concurrency);
-    const largeGate = new AdaptiveGate(Math.min(concurrency, 4));
-    this.activeGates = { gate, smallGate, largeGate };
+    const { gate, smallGate, largeGate } = this.deps.sharedGates ?? createSharedTransferGates(concurrency);
+    if (!this.deps.sharedGates) this.activeGates = { gate, smallGate, largeGate };
     const guarded = async (path: string, op: TransferOp, fn: () => Promise<void>) => {
       if (signal.aborted) return;
       begin(op, path);
@@ -1164,6 +1180,8 @@ export class SyncFolder {
         }
 
         if (work.copies.length > 0) {
+          const batchPostStat = work.copies.length >= 2;
+          const uploadedBatch: Array<{ path: string; source: ItemState }> = [];
           await runCopyPool(
             work.copies,
             concurrency,
@@ -1187,18 +1205,50 @@ export class SyncFolder {
                   if (a.from === 'local') await this.notePartialUpload(a.path, a.expectedTarget);
                   throw err;
                 }
-                const after = await this.statSide(target, a.path);
-                if (!after) throw new Error("The copied file couldn't be found afterwards.");
-                completedBytes += Math.max(0, a.source.size);
-                progress.bytesDone = Math.max(progress.bytesDone, completedBytes);
-                await recordAsync(
-                  a.path,
-                  a.from === 'local' ? baselineEntry(a.source, after) : baselineEntry(after, a.source),
-                );
+                if (batchPostStat && a.from === 'local') {
+                  completedBytes += Math.max(0, a.source.size);
+                  progress.bytesDone = Math.max(progress.bytesDone, completedBytes);
+                  uploadedBatch.push({ path: a.path, source: a.source });
+                  await recordAsync(a.path, baselineEntry(a.source, a.source));
+                } else {
+                  const after = await this.statSide(target, a.path);
+                  if (!after) throw new Error("The copied file couldn't be found afterwards.");
+                  completedBytes += Math.max(0, a.source.size);
+                  progress.bytesDone = Math.max(progress.bytesDone, completedBytes);
+                  await recordAsync(
+                    a.path,
+                    a.from === 'local' ? baselineEntry(a.source, after) : baselineEntry(after, a.source),
+                  );
+                }
               }),
             smallGate,
             largeGate,
           );
+          if (uploadedBatch.length > 0 && !signal.aborted) {
+            const remoteItems = await this.deps.rclone
+              .list(this.remoteFs, work.dirPath, { recurse: false, noMimeType: true }, { signal })
+              .catch(() => null);
+            const byPath = new Map<string, ItemState>();
+            if (remoteItems) {
+              for (const item of remoteItems) {
+                const rel =
+                  work.dirPath && !item.Path.startsWith(`${work.dirPath}/`)
+                    ? joinPath(work.dirPath, item.Name)
+                    : item.Path;
+                byPath.set(rel, toItemState(item));
+              }
+            }
+            for (const u of uploadedBatch) {
+              if (signal.aborted) break;
+              let remoteState = byPath.get(u.path);
+              if (!remoteState) {
+                remoteState = (await this.statSide('remote', u.path)) ?? undefined;
+              }
+              if (remoteState) {
+                await recordAsync(u.path, baselineEntry(u.source, remoteState));
+              }
+            }
+          }
         }
 
         await persistBatch(dirUpserts);
@@ -1425,10 +1475,8 @@ export class SyncFolder {
     const poll = setInterval(pollStats, 1_000);
 
     const concurrency = Math.max(1, this.deps.concurrency);
-    const gate = new AdaptiveGate(concurrency);
-    const smallGate = new AdaptiveGate(concurrency);
-    const largeGate = new AdaptiveGate(Math.min(concurrency, 4));
-    this.activeGates = { gate, smallGate, largeGate };
+    const { gate, smallGate, largeGate } = this.deps.sharedGates ?? createSharedTransferGates(concurrency);
+    if (!this.deps.sharedGates) this.activeGates = { gate, smallGate, largeGate };
     const guarded = async (path: string, op: TransferOp, fn: () => Promise<void>) => {
       if (signal.aborted) return;
       begin(op, path);

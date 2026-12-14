@@ -3,7 +3,13 @@ import { EXCLUSION_FILE_NAME } from '../exclusions.ts';
 import type { Platform } from '../platform.ts';
 import type { RcloneClient } from '../rclone/client.ts';
 import type { AltoStorage, FolderRecord } from '../storage.ts';
-import { type RemoteFsInfo, SETTLE_TIME, SyncFolder } from './folder.ts';
+import {
+  createSharedTransferGates,
+  type RemoteFsInfo,
+  SETTLE_TIME,
+  type SharedTransferGates,
+  SyncFolder,
+} from './folder.ts';
 
 export interface SyncEngineOptions {
   rclone: RcloneClient;
@@ -59,6 +65,7 @@ export class SyncEngine {
   };
   private readonly folders = new Map<string, Scheduled>();
   private readonly queue: PQueue;
+  private readonly sharedGates: SharedTransferGates;
   private readonly remoteInfo = new Map<string, Promise<RemoteFsInfo>>();
   private running = false;
 
@@ -73,6 +80,7 @@ export class SyncEngine {
       ...defined,
     };
     this.queue = new PQueue({ concurrency: this.opts.folderConcurrency });
+    this.sharedGates = createSharedTransferGates(this.opts.transferConcurrency);
   }
 
   get list(): SyncFolder[] {
@@ -128,6 +136,7 @@ export class SyncEngine {
       storage: this.opts.storage,
       platform: this.opts.platform,
       concurrency: this.opts.transferConcurrency,
+      sharedGates: this.sharedGates,
       getRemoteInfo: this.getRemoteInfo,
       onChange: this.opts.onChange,
     });
