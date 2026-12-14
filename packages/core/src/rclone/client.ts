@@ -225,11 +225,11 @@ export class RcloneClient {
         const wait =
           poll < 4
             ? Math.min(25, this.jobPollInterval)
-            : poll < 8
+            : poll < 10
               ? Math.min(75, this.jobPollInterval)
-              : poll < 20
-                ? this.jobPollInterval
-                : Math.max(1_000, this.jobPollInterval);
+              : poll < 120
+                ? Math.min(150, this.jobPollInterval)
+                : Math.min(500, Math.max(this.jobPollInterval, 500));
         await delay(wait, options.signal);
       }
     } finally {
