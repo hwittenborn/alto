@@ -10,6 +10,8 @@ export interface ItemState {
   size: number;
   /** Modification time in ms since the epoch. */
   mtime: number;
+  /** Provider-specific object ID when available (e.g. Google Drive file/folder ID). */
+  remoteId?: string | null;
 }
 
 /** What one side looked like when the item was last synced. */
@@ -29,6 +31,8 @@ export interface BaselineEntry {
   isDir: boolean;
   local: SideSnapshot;
   remote: SideSnapshot;
+  /** Provider-specific remote object ID saved when synced. */
+  remoteId?: string | null;
 }
 
 export type Baseline = Map<string, BaselineEntry>;
