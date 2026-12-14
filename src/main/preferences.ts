@@ -10,16 +10,20 @@ interface Preferences {
 }
 
 const file = () => path.join(configDir(), 'preferences.json');
+let cachedPrefs: Preferences | null = null;
 
 export function loadPreferences(): Preferences {
+  if (cachedPrefs) return { ...cachedPrefs };
   try {
-    return { backgroundNoticeShown: false, ...JSON.parse(readFileSync(file(), 'utf8')) };
+    cachedPrefs = { backgroundNoticeShown: false, ...JSON.parse(readFileSync(file(), 'utf8')) };
   } catch {
-    return { backgroundNoticeShown: false };
+    cachedPrefs = { backgroundNoticeShown: false };
   }
+  return { ...cachedPrefs };
 }
 
 export function savePreferences(prefs: Preferences): void {
+  cachedPrefs = { ...prefs };
   mkdirSync(configDir(), { recursive: true });
   writeFileSync(file(), JSON.stringify(prefs, null, 2));
 }

@@ -34,6 +34,11 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 }
 
+if (process.env.ALTO_DEBUG) {
+  process.on('uncaughtException', (err) => console.error('[main:uncaughtException]', err));
+  process.on('unhandledRejection', (reason) => console.error('[main:unhandledRejection]', reason));
+}
+
 let mainWindow: BrowserWindow | null = null;
 let alto: Alto | null = null;
 let daemon: RcloneDaemon | null = null;
@@ -93,6 +98,24 @@ const createWindow = () => {
     },
   });
   const win = mainWindow;
+
+  if (process.env.ALTO_DEBUG) {
+    win.webContents.on('console-message', (details) => {
+      const loc = details.sourceId ? ` (${details.sourceId}:${details.lineNumber})` : '';
+      const prefix = `[ui:${details.level}]`;
+      if (details.level === 'error') console.error(prefix, details.message + loc);
+      else if (details.level === 'warning') console.warn(prefix, details.message + loc);
+      else console.log(prefix, details.message + loc);
+    });
+    win.webContents.on('render-process-gone', (_e, details) => {
+      console.error('[ui:render-process-gone]', details);
+    });
+    win.webContents.on('did-fail-load', (_e, errorCode, errorDescription, validatedURL) => {
+      console.error('[ui:did-fail-load]', errorCode, errorDescription, validatedURL);
+    });
+    win.on('unresponsive', () => console.warn('[ui:unresponsive] Window stopped responding'));
+    win.on('responsive', () => console.log('[ui:responsive] Window is responsive again'));
+  }
 
   // Forward window state changes to the renderer so it can remove shadow
   // padding when maximized/fullscreen/tiled, or when the window manager can't
@@ -192,7 +215,12 @@ function registerIpc(): void {
 
   ipc.handle('alto:invoke', async (_e, method, args) => {
     if (!alto) throw new Error('Alto is not running');
-    return dispatchAltoCall(alto, method, args);
+    try {
+      return await dispatchAltoCall(alto, method, args);
+    } catch (err) {
+      if (process.env.ALTO_DEBUG) console.error(`[ipc:error] ${String(method)}:`, err);
+      throw err;
+    }
   });
   ipc.handle('alto:get-state', async () => currentState() ?? initialState(app.getPath('home'), hostname()));
   ipc.handle('dialog:select-folder', async (e, defaultPath) => {
@@ -236,14 +264,21 @@ function showNotice(notice: AttentionNotice): void {
 
 async function startAlto(binary: string, storage: AltoStorage): Promise<void> {
   const dir = configDir();
+  const debug = Boolean(process.env.ALTO_DEBUG);
+  const daemonOpts = {
+    binary,
+    configPath: path.join(dir, 'rclone.conf'),
+    cacheDir: path.join(cacheDir(), 'rclone'),
+    logLevel: (process.env.ALTO_DEBUG === 'debug' || process.env.ALTO_DEBUG === '2' ? 'DEBUG' : debug ? 'INFO' : 'NOTICE') as
+      | 'DEBUG'
+      | 'INFO'
+      | 'NOTICE',
+    logToStderr: debug,
+    logFile: debug ? undefined : path.join(app.getPath('logs'), 'rclone.log'),
+    pidFile: path.join(cacheDir(), 'rclone.pid'),
+  };
   try {
-    daemon = await RcloneDaemon.start({
-      binary,
-      configPath: path.join(dir, 'rclone.conf'),
-      cacheDir: path.join(cacheDir(), 'rclone'),
-      logFile: path.join(app.getPath('logs'), 'rclone.log'),
-      pidFile: path.join(cacheDir(), 'rclone.pid'),
-    });
+    daemon = await RcloneDaemon.start(daemonOpts);
   } catch (err) {
     startupError = String((err as Error).message ?? err);
   }
@@ -289,11 +324,43 @@ async function startAlto(binary: string, storage: AltoStorage): Promise<void> {
     return;
   }
 
-  daemon?.onExit((code) => {
-    if (quitting) return;
-    startupError = `rclone stopped unexpectedly (exit code ${String(code)}). Restart Alto to continue syncing.`;
-    alto?.store.setState({ error: startupError });
-  });
+  const crashTimes: number[] = [];
+  const attachDaemonExitHandler = (d: RcloneDaemon) => {
+    d.onExit((code) => {
+      if (quitting) return;
+      const now = Date.now();
+      while (crashTimes.length > 0 && now - crashTimes[0]! > 60_000) crashTimes.shift();
+      crashTimes.push(now);
+
+      if (crashTimes.length >= 3) {
+        startupError = `rclone stopped unexpectedly (exit code ${String(code)}). Restart Alto to continue syncing.`;
+        alto?.store.setState({ error: startupError });
+        return;
+      }
+
+      console.warn(`rclone exited unexpectedly (code ${String(code)}); restarting in 2s...`);
+      setTimeout(() => {
+        if (quitting) return;
+        void RcloneDaemon.start({ ...daemonOpts, port: d.port, user: d.user, pass: d.pass })
+          .then((restarted) => {
+            if (quitting) {
+              void restarted.stop();
+              return;
+            }
+            daemon = restarted;
+            startupError = null;
+            attachDaemonExitHandler(restarted);
+            alto?.store.setState({ error: null });
+            void alto?.syncNow();
+          })
+          .catch(() => {
+            startupError = `rclone stopped unexpectedly (exit code ${String(code)}). Restart Alto to continue syncing.`;
+            alto?.store.setState({ error: startupError });
+          });
+      }, 2_000);
+    });
+  };
+  if (daemon) attachDaemonExitHandler(daemon);
 
   await alto.start();
 }
