@@ -59,6 +59,7 @@ function FolderRow({ folder, onOpen }: { folder: FolderView; onOpen(): void }) {
           {phase === 'syncing' && progress && progress.total > 0 && (
             <GtkProgressBar fraction={progressFraction(progress)} valign="center" className="alto-progress" />
           )}
+          {phase === 'checking' && <GtkProgressBar fraction={0.3} valign="center" className="alto-progress checking" />}
           <GtkImage iconName="GoNext" />
         </>
       }

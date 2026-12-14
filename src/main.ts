@@ -17,7 +17,13 @@ import path from 'node:path';
 import ipc from '@/ipc-main';
 import type { MainEvents } from '@/ipc-shared';
 import { assetPath, bundledRclone, cacheDir, configDir } from './main/paths';
-import { isAutostartEnabled, loadPreferences, savePreferences, setAutostart } from './main/preferences';
+import {
+  clampTransferConcurrency,
+  isAutostartEnabled,
+  loadPreferences,
+  savePreferences,
+  setAutostart,
+} from './main/preferences';
 import { AltoTray } from './main/tray';
 
 app.setName('Alto');
@@ -216,8 +222,16 @@ function registerIpc(): void {
     configDir: configDir(),
     autostart: isAutostartEnabled(),
     rclonePath,
+    transferConcurrency: loadPreferences().transferConcurrency,
   }));
   ipc.handle('app:set-autostart', async (_e, enabled) => setAutostart(enabled));
+  ipc.handle('app:set-transfer-concurrency', async (_e, concurrency) => {
+    const clamped = clampTransferConcurrency(concurrency);
+    const prefs = loadPreferences();
+    savePreferences({ ...prefs, transferConcurrency: clamped });
+    alto?.setTransferConcurrency(clamped);
+    return clamped;
+  });
 }
 
 function showNotice(notice: AttentionNotice): void {
@@ -256,6 +270,7 @@ async function startAlto(binary: string, storage: AltoStorage): Promise<void> {
   alto = new Alto({
     rclone,
     storage,
+    transferConcurrency: loadPreferences().transferConcurrency,
     platform: {
       localFs,
       hostName: hostname(),

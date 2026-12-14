@@ -50,6 +50,40 @@ body,
   min-width: 120px;
 }
 
+.alto-progress > .gtk-trough > .gtk-progress {
+  transition: width 280ms ease-out;
+}
+
+.alto-progress.checking > .gtk-trough {
+  overflow: hidden;
+  position: relative;
+}
+
+.alto-progress.checking > .gtk-trough > .gtk-progress {
+  width: 35% !important;
+  transition: none;
+  animation: alto-progress-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes alto-progress-pulse {
+  0% {
+    transform: translateX(-40%);
+  }
+  100% {
+    transform: translateX(240%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alto-progress > .gtk-trough > .gtk-progress {
+    transition: none;
+  }
+  .alto-progress.checking > .gtk-trough > .gtk-progress {
+    animation: none;
+    transform: translateX(90%);
+  }
+}
+
 /* The sidebar's content, which is wider than it while it moves between full and narrowed. */
 .alto-sidebar-clip {
   contain: inline-size;

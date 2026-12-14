@@ -21,6 +21,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { host, useToast } from '../ui';
 import { ErrorDialog } from './ErrorDialog';
 
+/** Stale-while-revalidate UI cache for remote folder suggestions. */
+const folderCache = new Map<string, string[]>();
+
 /** Split "/Documents/Wo" into the folder being browsed ("Documents") and the partial name ("Wo"). */
 function splitRemoteInput(text: string): { dir: string; partial: string } {
   const trimmed = text.replace(/^\/+/, '');
@@ -53,13 +56,17 @@ export function AddFolderDialog({
 
   const { dir, partial } = splitRemoteInput(remoteText);
 
-  // Fetch the subfolders of the folder being typed, to suggest as completions.
+  // Fetch the subfolders of the folder being typed, showing cached results immediately while refreshing.
   useEffect(() => {
     if (!visible) return;
     if (listing?.dir === dir) return;
+    const key = `${remote}:${dir}`;
+    const cached = folderCache.get(key);
+    if (cached) setListing({ dir, names: cached });
     const id = ++requestRef.current;
-    setLoading(true);
+    setLoading(!cached);
     void alto.listRemoteFolders(remote, dir).then((names) => {
+      folderCache.set(key, names);
       if (id !== requestRef.current) return;
       setListing({ dir, names });
       setLoading(false);
@@ -111,6 +118,7 @@ export function AddFolderDialog({
       setFailure(result.error);
       return;
     }
+    folderCache.delete(`${remote}:${dir}`);
     setListing(null);
     setRemoteText(`/${result.value.path}/`);
   };
@@ -204,6 +212,9 @@ export function AddFolderDialog({
                   onChanged={(t) => setRemoteText(t.startsWith('/') ? t : `/${t}`)}
                   onEntryActivated={() => void submit()}
                 />
+                {loading && (!listing || listing.dir !== dir) && (
+                  <AdwActionRow title="Loading folders…" prefixWidget={<GtkSpinner spinning valign="center" />} />
+                )}
                 {suggestions.map((name) => (
                   <AdwActionRow
                     key={name}

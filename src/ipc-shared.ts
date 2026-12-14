@@ -11,6 +11,7 @@ export interface AppInfo {
   autostart: boolean;
   /** Path of the rclone binary in use. */
   rclonePath: string;
+  transferConcurrency: number;
 }
 
 /** Fire-and-forget messages (renderer -> main) */
@@ -31,6 +32,7 @@ export type RequestResponseChannels = {
   'shell:open-url': (url: string) => Promise<void>;
   'app:get-info': () => Promise<AppInfo>;
   'app:set-autostart': (enabled: boolean) => Promise<boolean>;
+  'app:set-transfer-concurrency': (concurrency: number) => Promise<number>;
 };
 
 /** Events pushed from main to the renderer. */

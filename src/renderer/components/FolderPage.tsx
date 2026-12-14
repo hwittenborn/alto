@@ -158,6 +158,7 @@ function IssueRow({ issue, folder, onOpen }: { issue: SyncIssue; folder: FolderV
 function StatusGroup({ folder }: { folder: FolderView }) {
   const now = useNow();
   const { runtime } = folder;
+  const checking = runtime.phase === 'checking';
   const progress =
     runtime.phase === 'syncing' && runtime.progress && runtime.progress.total > 0 ? runtime.progress : null;
   const failed = runtime.phase === 'offline' || runtime.phase === 'error';
@@ -165,9 +166,11 @@ function StatusGroup({ folder }: { folder: FolderView }) {
     ? runtime.message
     : progress
       ? progressBytesText(progress)
-      : runtime.lastCheckedAt !== null && runtime.phase !== 'checking'
-        ? lastCheckedText(runtime.lastCheckedAt, now)
-        : null;
+      : checking
+        ? 'Scanning local and remote files…'
+        : runtime.lastCheckedAt !== null
+          ? lastCheckedText(runtime.lastCheckedAt, now)
+          : null;
   return (
     <AdwPreferencesGroup>
       {/* One line each, so the row keeps its height while the file names change. */}
@@ -178,7 +181,7 @@ function StatusGroup({ folder }: { folder: FolderView }) {
         subtitleLines={failed ? 3 : 1}
         prefixWidget={<FolderStatusIcon folder={folder} />}
         suffixWidget={
-          progress && (
+          progress ? (
             <GtkProgressBar
               fraction={progressFraction(progress)}
               showText
@@ -186,7 +189,9 @@ function StatusGroup({ folder }: { folder: FolderView }) {
               valign="center"
               className="alto-progress"
             />
-          )
+          ) : checking ? (
+            <GtkProgressBar fraction={0.3} valign="center" className="alto-progress checking" />
+          ) : undefined
         }
       />
     </AdwPreferencesGroup>
