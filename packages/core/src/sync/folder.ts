@@ -197,8 +197,14 @@ class AdaptiveGate {
   private successStreak = 0;
   private readonly waiters: Array<() => void> = [];
 
-  constructor(private readonly maxConcurrency: number) {
+  constructor(private maxConcurrency: number) {
     this.activeLimit = Math.max(1, maxConcurrency);
+  }
+
+  setMaxConcurrency(max: number): void {
+    this.maxConcurrency = Math.max(1, max);
+    this.activeLimit = this.maxConcurrency;
+    this.wake();
   }
 
   private wake(): void {
@@ -271,22 +277,29 @@ async function runPool<T>(
   gate?: AdaptiveGate,
 ): Promise<void> {
   if (items.length === 0 || signal.aborted) return;
-  const workers = Math.min(Math.max(1, concurrency), items.length);
+  const workers = gate
+    ? Math.min(Math.max(12, concurrency), items.length)
+    : Math.min(Math.max(1, concurrency), items.length);
   let next = 0;
   await Promise.all(
     Array.from({ length: workers }, async () => {
       while (!signal.aborted) {
-        const index = next++;
-        if (index >= items.length) return;
         if (gate) {
           const ok = await gate.acquire(signal);
           if (!ok) return;
+          const index = next++;
+          if (index >= items.length) {
+            gate.release();
+            return;
+          }
           try {
             await fn(items[index]!);
           } finally {
             gate.release();
           }
         } else {
+          const index = next++;
+          if (index >= items.length) return;
           await fn(items[index]!);
         }
       }
@@ -328,6 +341,7 @@ export class SyncFolder {
   private abort = new AbortController();
   /** Signal of the operation currently holding the lock. */
   private signal: AbortSignal = this.abort.signal;
+  private activeGates: { gate: AdaptiveGate; smallGate: AdaptiveGate; largeGate: AdaptiveGate } | null = null;
   private destroyed = false;
 
   constructor(record: FolderRecord, deps: SyncFolderDeps) {
@@ -353,6 +367,17 @@ export class SyncFolder {
   /** Whether a cycle is running: the engine follows up on what's asked for meanwhile once it ends. */
   get busy(): boolean {
     return this.cycleRunning;
+  }
+
+  /** Update parallel transfer concurrency immediately for active and subsequent sync cycles (clamped to 1–12). */
+  setConcurrency(concurrency: number): void {
+    const clamped = Math.max(1, Math.min(12, Math.round(concurrency)));
+    this.deps.concurrency = clamped;
+    if (this.activeGates) {
+      this.activeGates.gate.setMaxConcurrency(clamped);
+      this.activeGates.smallGate.setMaxConcurrency(clamped);
+      this.activeGates.largeGate.setMaxConcurrency(Math.min(clamped, 4));
+    }
   }
 
   private fs(side: Side): string {
@@ -893,16 +918,23 @@ export class SyncFolder {
 
     const concurrency = Math.max(1, this.deps.concurrency);
     const gate = new AdaptiveGate(concurrency);
+    const smallGate = new AdaptiveGate(concurrency);
+    const largeGate = new AdaptiveGate(Math.min(concurrency, 4));
+    this.activeGates = { gate, smallGate, largeGate };
     const guarded = async (path: string, op: TransferOp, fn: () => Promise<void>) => {
       if (signal.aborted) return;
       begin(op, path);
       try {
         await fn();
         gate.onSuccess();
+        smallGate.onSuccess();
+        largeGate.onSuccess();
       } catch (err) {
         if (signal.aborted) return;
         if (isRateLimit(err)) {
           gate.onRateLimit();
+          smallGate.onRateLimit();
+          largeGate.onRateLimit();
           this.needsResync = true;
         } else if (isTransient(err)) {
           this.needsResync = true;
@@ -1079,7 +1111,7 @@ export class SyncFolder {
         const dirUpserts = new Map<string, BaselineEntry>();
         const recordAsync = async (path: string, entry: BaselineEntry) => {
           dirUpserts.set(path, entry);
-          if (dirUpserts.size >= 50) await persistBatch(dirUpserts);
+          if (dirUpserts.size >= 100) await persistBatch(dirUpserts);
         };
 
         if (work.remoteMissing && (work.mkdirs.length > 0 || work.copies.length > 0)) {
@@ -1132,7 +1164,7 @@ export class SyncFolder {
         }
 
         if (work.copies.length > 0) {
-          await runPool(
+          await runCopyPool(
             work.copies,
             concurrency,
             signal,
@@ -1164,7 +1196,8 @@ export class SyncFolder {
                   a.from === 'local' ? baselineEntry(a.source, after) : baselineEntry(after, a.source),
                 );
               }),
-            gate,
+            smallGate,
+            largeGate,
           );
         }
 
@@ -1197,6 +1230,7 @@ export class SyncFolder {
         this.update({ phase: 'error', message: errorMessage(err), progress: null, checkingDetail: null });
       }
     } finally {
+      this.activeGates = null;
       signal.removeEventListener('abort', onAbortWake);
       clearInterval(poll);
       if (publishTimer) clearTimeout(publishTimer);
@@ -1392,16 +1426,23 @@ export class SyncFolder {
 
     const concurrency = Math.max(1, this.deps.concurrency);
     const gate = new AdaptiveGate(concurrency);
+    const smallGate = new AdaptiveGate(concurrency);
+    const largeGate = new AdaptiveGate(Math.min(concurrency, 4));
+    this.activeGates = { gate, smallGate, largeGate };
     const guarded = async (path: string, op: TransferOp, fn: () => Promise<void>) => {
       if (signal.aborted) return;
       begin(op, path);
       try {
         await fn();
         gate.onSuccess();
+        smallGate.onSuccess();
+        largeGate.onSuccess();
       } catch (err) {
         if (signal.aborted) return;
         if (isRateLimit(err)) {
           gate.onRateLimit();
+          smallGate.onRateLimit();
+          largeGate.onRateLimit();
           this.needsResync = true;
         } else if (isTransient(err)) {
           this.needsResync = true;
@@ -1512,7 +1553,7 @@ export class SyncFolder {
         actions.filter((a): a is Extract<PlanAction, { type: 'copy' }> => a.type === 'copy'),
       );
       const skipNewRemoteStat = copies.length >= 100;
-      await runPool(
+      await runCopyPool(
         copies,
         concurrency,
         signal,
@@ -1549,7 +1590,8 @@ export class SyncFolder {
               a.from === 'local' ? baselineEntry(a.source, after) : baselineEntry(after, a.source),
             );
           }),
-        gate,
+        smallGate,
+        largeGate,
       );
       await this.flushBaseline();
       this.checkCancelled();
@@ -1630,6 +1672,7 @@ export class SyncFolder {
       }
       await this.flushBaseline();
     } finally {
+      this.activeGates = null;
       clearInterval(poll);
       void this.deps.rclone.deleteStats(group).catch(() => {});
     }
@@ -1842,8 +1885,43 @@ export class SyncFolder {
   }
 }
 
+const SMALL_FILE_BYTES = 262_144; // 256 KiB
 const LARGE_FILE_BYTES = 1_048_576; // 1 MiB
 const SMALL_PER_LARGE = 3;
+
+/**
+ * Dual-lane copy scheduler: runs tiny files (< 256 KiB) with higher concurrency
+ * (up to 12 in parallel) to hide network round-trip latency while capping
+ * larger files (>= 256 KiB) at 4 in parallel so 8 GB RAM and disk stay smooth.
+ */
+async function runCopyPool<T extends { source: { size: number } }>(
+  copies: readonly T[],
+  concurrency: number,
+  signal: AbortSignal,
+  fn: (item: T) => Promise<void>,
+  smallGate: AdaptiveGate,
+  largeGate: AdaptiveGate,
+): Promise<void> {
+  if (copies.length === 0 || signal.aborted) return;
+  const small: T[] = [];
+  const regular: T[] = [];
+  for (const c of copies) {
+    if (c.source.size < SMALL_FILE_BYTES) small.push(c);
+    else regular.push(c);
+  }
+  const smallLimit = Math.max(1, Math.min(12, concurrency));
+  const largeLimit = Math.min(concurrency, 4);
+  if (small.length > 0 && regular.length > 0) {
+    await Promise.all([
+      runPool(small, smallLimit, signal, fn, smallGate),
+      runPool(regular, largeLimit, signal, fn, largeGate),
+    ]);
+  } else if (small.length > 0) {
+    await runPool(small, smallLimit, signal, fn, smallGate);
+  } else {
+    await runPool(regular, largeLimit, signal, fn, largeGate);
+  }
+}
 
 /**
  * Mix large (>= 1 MiB) and small (< 1 MiB) file transfers so workers don't
