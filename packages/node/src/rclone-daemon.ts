@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createWriteStream, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { setPriority } from 'node:os';
 import { dirname } from 'node:path';
 import { RcloneClient } from '@alto/core';
 
@@ -137,6 +138,13 @@ export class RcloneDaemon {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, ...options.env, RCLONE_PASSWORD_COMMAND: '' },
     });
+    if (child.pid) {
+      try {
+        setPriority(child.pid, 10);
+      } catch {
+        // Ignore if OS denies priority adjustment.
+      }
+    }
 
     const { pidFile } = options;
     if (pidFile && child.pid) {
