@@ -7,15 +7,27 @@ import { assetPath, configDir } from './paths';
 interface Preferences {
   /** The "still running in the background" notice was shown once. */
   backgroundNoticeShown: boolean;
+  /** Maximum number of parallel file transfers per folder (1–12). */
+  transferConcurrency: number;
+}
+
+export function clampTransferConcurrency(value: unknown): number {
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return 6;
+  return Math.max(1, Math.min(12, Math.round(num)));
 }
 
 const file = () => path.join(configDir(), 'preferences.json');
 
 export function loadPreferences(): Preferences {
   try {
-    return { backgroundNoticeShown: false, ...JSON.parse(readFileSync(file(), 'utf8')) };
+    const parsed = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Preferences>;
+    return {
+      backgroundNoticeShown: Boolean(parsed.backgroundNoticeShown),
+      transferConcurrency: clampTransferConcurrency(parsed.transferConcurrency),
+    };
   } catch {
-    return { backgroundNoticeShown: false };
+    return { backgroundNoticeShown: false, transferConcurrency: 6 };
   }
 }
 

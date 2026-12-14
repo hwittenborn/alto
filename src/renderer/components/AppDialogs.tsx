@@ -3,6 +3,7 @@ import { useAltoState } from '@alto/react';
 import {
   AdwAboutDialog,
   AdwActionRow,
+  AdwComboRow,
   AdwDialog,
   AdwHeaderBar,
   AdwPreferencesGroup,
@@ -44,6 +45,8 @@ export function AboutDialog({ visible, onClosed }: { visible: boolean; onClosed(
   );
 }
 
+const TRANSFER_CONCURRENCY_OPTIONS = [4, 6, 8, 12] as const;
+
 export function PreferencesDialog({ visible, onClosed }: { visible: boolean; onClosed(): void }) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const rcloneVersion = useAltoState((s) => s.rcloneVersion);
@@ -66,6 +69,22 @@ export function PreferencesDialog({ visible, onClosed }: { visible: boolean; onC
                 active={info?.autostart ?? false}
                 onActiveChanged={(active) => {
                   void host.setAutostart(active).then((autostart) => setInfo((i) => (i ? { ...i, autostart } : i)));
+                }}
+              />
+              <AdwComboRow
+                title="Parallel Transfers"
+                subtitle="Files uploaded or downloaded at the same time per folder"
+                items={TRANSFER_CONCURRENCY_OPTIONS.map((n) => String(n))}
+                selected={Math.max(
+                  0,
+                  TRANSFER_CONCURRENCY_OPTIONS.indexOf((info?.transferConcurrency ?? 6) as 4 | 6 | 8 | 12),
+                )}
+                onSelected={(index) => {
+                  const chosen = TRANSFER_CONCURRENCY_OPTIONS[index];
+                  if (!chosen) return;
+                  void host
+                    .setTransferConcurrency(chosen)
+                    .then((transferConcurrency) => setInfo((i) => (i ? { ...i, transferConcurrency } : i)));
                 }}
               />
             </AdwPreferencesGroup>

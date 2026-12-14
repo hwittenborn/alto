@@ -115,6 +115,12 @@ export class RcloneDaemon {
       '--rc-job-expire-duration=10m',
       '--use-json-log',
       '--log-level=NOTICE',
+      '--transfers=16',
+      '--buffer-size=32M',
+      '--drive-chunk-size=64M',
+      '--drive-pacer-min-sleep=10ms',
+      '--drive-pacer-burst=200',
+      '--onedrive-chunk-size=50M',
       ...(options.cacheDir ? [`--cache-dir=${options.cacheDir}`] : []),
       ...(options.extraArgs ?? []),
     ];

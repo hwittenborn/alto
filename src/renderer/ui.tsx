@@ -57,4 +57,5 @@ export const host = {
   quit: () => window.electronAPI.send('app:quit'),
   info: () => window.electronAPI.invoke('app:get-info'),
   setAutostart: (enabled: boolean) => window.electronAPI.invoke('app:set-autostart', enabled),
+  setTransferConcurrency: (concurrency: number) => window.electronAPI.invoke('app:set-transfer-concurrency', concurrency),
 };

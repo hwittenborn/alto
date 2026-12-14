@@ -3,7 +3,15 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { overallStatus } from './describe.ts';
 import { EXCLUSION_FILE_NAME, parseExclusionFile, serializeExclusionFile } from './exclusions.ts';
 
-import { baseName, formatLocalPath, isWithin, joinPath, normalizeLocalPath, normalizeRemotePath } from './paths.ts';
+import {
+  baseName,
+  formatLocalPath,
+  isWithin,
+  joinPath,
+  normalizeLocalPath,
+  normalizeRemotePath,
+  parentPath,
+} from './paths.ts';
 import type { Platform } from './platform.ts';
 import {
   buildRemoteConfig,
@@ -117,6 +125,8 @@ export class Alto implements AltoClient {
   private notifyScheduled = false;
   private started = false;
   private readonly autoSync: boolean;
+  private readonly remoteFolderCache = new Map<string, { names: string[]; at: number }>();
+  private readonly remoteFolderRequests = new Map<string, Promise<string[]>>();
 
   constructor(options: AltoOptions) {
     this.rclone = options.rclone;
@@ -156,7 +166,10 @@ export class Alto implements AltoClient {
       this.setState({ ready: true, rcloneVersion: version.version, error: null });
       if (this.autoSync) this.engine.start();
       this.notify();
-      for (const remote of this.config.remotes) void this.refreshRemoteUsage(remote.name);
+      for (const remote of this.config.remotes) {
+        void this.refreshRemoteUsage(remote.name);
+        void this.listRemoteFolders(remote.name, '');
+      }
     } catch (err) {
       this.log('error', 'Failed to start', err);
       this.setState({
@@ -266,6 +279,7 @@ export class Alto implements AltoClient {
     await this.saveConfig();
     this.notify();
     void this.refreshRemoteUsage(name);
+    void this.listRemoteFolders(name, '');
   }
 
   async createRemote(input: CreateRemoteInput): Promise<ActionResult<{ name: string }>> {
@@ -402,6 +416,9 @@ export class Alto implements AltoClient {
     this.engine.forgetRemoteInfo(name);
     this.remoteConfigs.delete(name);
     this.usage.delete(name);
+    for (const key of this.remoteFolderCache.keys()) {
+      if (key.startsWith(`${name}:`)) this.remoteFolderCache.delete(key);
+    }
     this.notify();
   }
 
@@ -416,16 +433,31 @@ export class Alto implements AltoClient {
   }
 
   async listRemoteFolders(remote: string, path: string): Promise<string[]> {
-    try {
-      const items = await this.rclone.list(`${remote}:`, normalizeRemotePath(path), {
+    const normalized = normalizeRemotePath(path);
+    const key = `${remote}:${normalized}`;
+    const cached = this.remoteFolderCache.get(key);
+    if (cached && Date.now() - cached.at < 60_000) return cached.names;
+
+    const inflight = this.remoteFolderRequests.get(key);
+    if (inflight) return inflight;
+
+    const req = this.rclone
+      .list(`${remote}:`, normalized, {
         dirsOnly: true,
         noMimeType: true,
         noModTime: true,
+      })
+      .then((items) => {
+        const names = items.map((i) => i.Name).sort((a, b) => a.localeCompare(b));
+        this.remoteFolderCache.set(key, { names, at: Date.now() });
+        return names;
+      })
+      .catch(() => cached?.names ?? [])
+      .finally(() => {
+        this.remoteFolderRequests.delete(key);
       });
-      return items.map((i) => i.Name).sort((a, b) => a.localeCompare(b));
-    } catch {
-      return [];
-    }
+    this.remoteFolderRequests.set(key, req);
+    return req;
   }
 
   async createRemoteFolder(remote: string, path: string): Promise<ActionResult<{ path: string }>> {
@@ -439,6 +471,7 @@ export class Alto implements AltoClient {
         detail: err instanceof Error ? err.message : String(err),
       });
     }
+    this.remoteFolderCache.delete(`${remote}:${parentPath(folder)}`);
     return { ok: true, value: { path: folder } };
   }
 
@@ -525,6 +558,10 @@ export class Alto implements AltoClient {
     this.engine.get(id)?.setPaused(paused);
     if (!paused) this.engine.requestSync(id, 0);
     this.notify();
+  }
+
+  setTransferConcurrency(concurrency: number): void {
+    this.engine.setTransferConcurrency(concurrency);
   }
 
   private folderRecord(id: string): FolderRecord {
