@@ -1,3 +1,4 @@
+import type { LanguagePreference } from '@alto/core';
 import { AdwToastOverlay, type AdwToast, type AdwToastOverlayRef } from '@gtk-js/adwaita';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
@@ -57,4 +58,5 @@ export const host = {
   quit: () => window.electronAPI.send('app:quit'),
   info: () => window.electronAPI.invoke('app:get-info'),
   setAutostart: (enabled: boolean) => window.electronAPI.invoke('app:set-autostart', enabled),
+  setLanguage: (language: LanguagePreference) => window.electronAPI.invoke('app:set-language', language),
 };

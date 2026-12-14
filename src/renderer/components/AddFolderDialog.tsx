@@ -18,6 +18,7 @@ import {
   GtkWindowTitle,
 } from '@gtk-js/adwaita';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n } from '../i18n';
 import { host, useToast } from '../ui';
 import { ErrorDialog } from './ErrorDialog';
 
@@ -39,6 +40,7 @@ export function AddFolderDialog({
   onClosed(): void;
   onAdded(id: string): void;
 }) {
+  const { t } = useI18n();
   const alto = useAlto();
   const toast = useToast();
   const [localPath, setLocalPath] = useState('');
@@ -90,7 +92,7 @@ export function AddFolderDialog({
     const result = await alto.addFolder({ remote, localPath, remotePath: remoteText });
     setBusy(false);
     if (result.ok) {
-      toast(`Syncing '${baseName(localPath.trim())}'`);
+      toast(t('addFolder.syncingToast', { name: baseName(localPath.trim()) }));
       onAdded(result.value.id);
       return;
     }
@@ -100,9 +102,9 @@ export function AddFolderDialog({
   // New folders go in the one being browsed, like GTK's file chooser's.
   const newFolderName = newFolder?.trim() ?? '';
   const newFolderError = newFolderName.includes('/')
-    ? "Folder names can't contain “/”."
+    ? t('addFolder.newFolderSlashError')
     : listing?.dir === dir && listing.names.includes(newFolderName)
-      ? 'A folder with that name already exists.'
+      ? t('addFolder.newFolderExistsError')
       : null;
   const createFolder = async () => {
     if (newFolderName === '' || newFolderError) return;
@@ -121,7 +123,7 @@ export function AddFolderDialog({
       {/* The remote folder suggestions load after it opens: let it grow with them. */}
       <AdwDialog
         visible={visible}
-        title="Add Folder"
+        title={t('addFolder.title')}
         contentWidth={460}
         followsContentSize
         onClosed={close}
@@ -132,8 +134,8 @@ export function AddFolderDialog({
             <AdwHeaderBar
               showStartTitleButtons={false}
               showEndTitleButtons={false}
-              titleWidget={<GtkWindowTitle title="Add Folder" subtitle={remote} />}
-              start={<GtkButton label="Cancel" onClicked={close} />}
+              titleWidget={<GtkWindowTitle title={t('addFolder.title')} subtitle={remote} />}
+              start={<GtkButton label={t('common.cancel')} onClicked={close} />}
               end={
                 <GtkButton
                   className="suggested-action text-button"
@@ -144,7 +146,7 @@ export function AddFolderDialog({
                   {/* A homogeneous stack keeps the button's width while busy. */}
                   <GtkStack visibleChildName={busy ? 'busy' : 'label'}>
                     <GtkStackPage name="label">
-                      <GtkLabel label="Add" />
+                      <GtkLabel label={t('common.add')} />
                     </GtkStackPage>
                     <GtkStackPage name="busy">
                       <GtkSpinner spinning halign="center" valign="center" />
@@ -156,9 +158,9 @@ export function AddFolderDialog({
           }
           content={
             <GtkBox orientation="vertical" spacing={24} className="alto-dialog-content">
-              <AdwPreferencesGroup title="Local folder" description="The folder on this computer to keep in sync.">
+              <AdwPreferencesGroup title={t('addFolder.localTitle')} description={t('addFolder.localDescription')}>
                 <AdwEntryRow
-                  title="Folder"
+                  title={t('addFolder.folderLabel')}
                   text={localPath}
                   data-field="local"
                   onChanged={setLocalPath}
@@ -168,7 +170,7 @@ export function AddFolderDialog({
                       iconName="FolderOpen"
                       className="flat"
                       valign="center"
-                      tooltipText="Choose a Folder"
+                      tooltipText={t('addFolder.chooseFolderTooltip')}
                       onClicked={() => {
                         void host.selectFolder(localPath || undefined).then((path) => {
                           if (!path) return;
@@ -181,8 +183,8 @@ export function AddFolderDialog({
                 />
               </AdwPreferencesGroup>
               <AdwPreferencesGroup
-                title="Remote folder"
-                description={`The folder on ${remote} to keep it in sync with.`}
+                title={t('addFolder.remoteTitle')}
+                description={t('addFolder.remoteDescription', { remote })}
                 headerSuffix={
                   <GtkBox spacing={6}>
                     {loading && <GtkSpinner spinning valign="center" />}
@@ -190,7 +192,7 @@ export function AddFolderDialog({
                       iconName="FolderNew"
                       className="flat"
                       valign="center"
-                      tooltipText="New Folder"
+                      tooltipText={t('addFolder.newFolderTooltip')}
                       data-action="new-folder"
                       onClicked={() => setNewFolder('')}
                     />
@@ -198,7 +200,7 @@ export function AddFolderDialog({
                 }
               >
                 <AdwEntryRow
-                  title="Folder"
+                  title={t('addFolder.folderLabel')}
                   text={remoteText}
                   data-field="remote"
                   onChanged={(t) => setRemoteText(t.startsWith('/') ? t : `/${t}`)}
@@ -222,13 +224,13 @@ export function AddFolderDialog({
       </AdwDialog>
       <AdwAlertDialog
         visible={newFolder !== null}
-        heading="New Folder"
-        body={`In '/${dir}' on ${remote}.`}
+        heading={t('addFolder.newFolderHeading')}
+        body={t('addFolder.newFolderBody', { dir, remote })}
         extraChild={
           <GtkBox orientation="vertical" spacing={6}>
             <AdwPreferencesGroup>
               <AdwEntryRow
-                title="Folder Name"
+                title={t('addFolder.newFolderName')}
                 text={newFolder ?? ''}
                 className={newFolderError ? 'error' : undefined}
                 data-field="new-folder-name"
@@ -244,10 +246,10 @@ export function AddFolderDialog({
           </GtkBox>
         }
         responses={[
-          { id: 'cancel', label: 'Cancel' },
+          { id: 'cancel', label: t('common.cancel') },
           {
             id: 'create',
-            label: 'Create',
+            label: t('common.create'),
             appearance: 'suggested',
             enabled: newFolderName !== '' && newFolderError === null,
           },

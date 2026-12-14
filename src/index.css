@@ -46,6 +46,28 @@ body,
   padding: 12px 18px 24px;
 }
 
+/* Keep long alert headings and bodies wrapped cleanly inside the alert sheet. */
+.gtk-dialog.alert .gtk-sheet {
+  max-width: min(440px, calc(100vw - 48px));
+  overflow: hidden;
+}
+
+.gtk-dialog.alert .message-area,
+.gtk-dialog.alert .message-area > .heading-bin,
+.gtk-dialog.alert .message-area > .body,
+.gtk-dialog.alert .message-area > .child {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.gtk-dialog.alert .message-area .gtk-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+}
+
 .alto-progress {
   min-width: 120px;
 }

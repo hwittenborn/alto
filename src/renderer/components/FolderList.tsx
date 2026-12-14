@@ -18,10 +18,12 @@ import {
   GtkLabel,
   GtkProgressBar,
 } from '@gtk-js/adwaita';
+import { useI18n } from '../i18n';
 import { useNow } from '../ui';
 import { FolderStatusIcon } from './StatusIcon';
 
 function FolderRow({ folder, onOpen }: { folder: FolderView; onOpen(): void }) {
+  const { locale } = useI18n();
   const home = useHomeDir();
   const now = useNow();
   const { local, remote } = folderTitle(folder, home);
@@ -46,7 +48,7 @@ function FolderRow({ folder, onOpen }: { folder: FolderView; onOpen(): void }) {
             </GtkBox>
             <GtkLabel
               // The check mark says it's synced: the time says how recently.
-              label={synced ? lastCheckedText(lastCheckedAt, now) : folderStatusText(folder)}
+              label={synced ? lastCheckedText(lastCheckedAt, now, locale) : folderStatusText(folder, locale)}
               className="subtitle dimmed"
               ellipsize="end"
               xalign={0}
@@ -75,6 +77,7 @@ export function FolderList({
   onOpenFolder(id: string): void;
   onAddFolder(): void;
 }) {
+  const { t } = useI18n();
   const folders = useFolders(remoteName);
   const remote = useRemote(remoteName);
 
@@ -82,10 +85,15 @@ export function FolderList({
     return (
       <AdwStatusPage
         iconName="FolderRemote"
-        title="No Synced Folders"
-        description={`Pick a folder on this computer to keep in sync with ${remoteName}.`}
+        title={t('folderList.emptyTitle')}
+        description={t('folderList.emptyDescription', { remote: remoteName })}
       >
-        <GtkButton label="Add Folder" className="pill suggested-action" halign="center" onClicked={onAddFolder} />
+        <GtkButton
+          label={t('folderList.addFolder')}
+          className="pill suggested-action"
+          halign="center"
+          onClicked={onAddFolder}
+        />
       </AdwStatusPage>
     );
   }
@@ -93,18 +101,23 @@ export function FolderList({
   const usage = remote?.usage;
   const description =
     usage?.used !== undefined && usage.total
-      ? `${formatBytes(usage.used)} of ${formatBytes(usage.total)} used`
+      ? t('folderList.usageUsedTotal', { used: formatBytes(usage.used), total: formatBytes(usage.total) })
       : usage?.used !== undefined
-        ? `${formatBytes(usage.used)} used`
+        ? t('folderList.usageUsed', { used: formatBytes(usage.used) })
         : undefined;
 
   return (
     <AdwPreferencesPage>
       <AdwPreferencesGroup
-        title="Folders"
+        title={t('folderList.title')}
         description={description}
         headerSuffix={
-          <GtkButton iconName="ListAdd" className="flat" tooltipText="Add Folder" onClicked={onAddFolder} />
+          <GtkButton
+            iconName="ListAdd"
+            className="flat"
+            tooltipText={t('folderList.addFolder')}
+            onClicked={onAddFolder}
+          />
         }
       >
         {folders.map((folder) => (

@@ -1,4 +1,5 @@
 import ignore, { type Ignore } from 'ignore';
+import { DEFAULT_LOCALE, type Locale, t } from './i18n/index.ts';
 
 /**
  * Name of the per-folder exclusion file, stored at the root of every synced
@@ -57,13 +58,13 @@ export function serializeExclusionFile(patterns: readonly string[]): string {
 
 /**
  * Validate a single exclusion pattern for the editor UI. Returns an error
- * message key, or null when the pattern is acceptable.
+ * message, or null when the pattern is acceptable.
  */
-export function validateExclusionPattern(pattern: string): string | null {
-  if (pattern.trim() === '') return "The pattern can't be empty.";
-  if (/[\r\n]/.test(pattern)) return "The pattern can't contain line breaks.";
-  if (pattern !== pattern.trimStart()) return "The pattern can't start with a space.";
+export function validateExclusionPattern(pattern: string, locale: Locale = DEFAULT_LOCALE): string | null {
+  if (pattern.trim() === '') return t(locale, 'validation.exclusion.empty');
+  if (/[\r\n]/.test(pattern)) return t(locale, 'validation.exclusion.lineBreaks');
+  if (pattern !== pattern.trimStart()) return t(locale, 'validation.exclusion.leadingSpace');
   if (pattern.startsWith('#')) return null; // comment line
-  if (/(^|[^\\])\[(?![^\]]*\])/.test(pattern)) return "The pattern has an unclosed '['.";
+  if (/(^|[^\\])\[(?![^\]]*\])/.test(pattern)) return t(locale, 'validation.exclusion.unclosedBracket');
   return null;
 }

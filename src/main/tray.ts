@@ -1,4 +1,4 @@
-import { type AltoState, lastCheckedText } from '@alto/core';
+import { type AltoState, DEFAULT_LOCALE, lastCheckedText, type Locale, overallStatus, t } from '@alto/core';
 
 import { Menu, nativeImage, Tray } from 'electron';
 import { assetPath } from './paths';
@@ -16,10 +16,22 @@ const REFRESH_INTERVAL = 30_000;
 export class AltoTray {
   private tray: Tray | null = null;
   private state: AltoState | null = null;
+  private locale: Locale;
   private lastKey = '';
   private readonly refresh = setInterval(() => this.render(), REFRESH_INTERVAL);
 
-  constructor(private readonly actions: TrayActions) {}
+  constructor(
+    private readonly actions: TrayActions,
+    locale: Locale = DEFAULT_LOCALE,
+  ) {
+    this.locale = locale;
+  }
+
+  setLocale(locale: Locale): void {
+    if (this.locale === locale) return;
+    this.locale = locale;
+    this.render();
+  }
 
   update(state: AltoState): void {
     this.state = state;
@@ -29,10 +41,14 @@ export class AltoTray {
   private render(): void {
     const state = this.state;
     if (!state) return;
-    const icon = state.error ? 'warning' : state.overall.kind;
-    const message = state.error ? 'An error occurred.' : state.overall.message || 'Awaiting sync checks…';
-    const checked = state.overall.lastCheckedAt === null ? null : lastCheckedText(state.overall.lastCheckedAt);
-    const key = `${icon}|${message}|${checked}`;
+    const overall = overallStatus(state.folders, this.locale);
+    const icon = state.error ? 'warning' : overall.kind;
+    const message = state.error
+      ? t(this.locale, 'status.errorFallback')
+      : overall.message || t(this.locale, 'overall.awaiting');
+    const checked =
+      overall.lastCheckedAt === null ? null : lastCheckedText(overall.lastCheckedAt, Date.now(), this.locale);
+    const key = `${this.locale}|${icon}|${message}|${checked}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
     if (process.env.ALTO_DEBUG) console.debug(`Tray: ${icon}, ${message} (${checked ?? 'not checked yet'})`);
@@ -48,16 +64,16 @@ export class AltoTray {
     } else {
       this.tray.setImage(image);
     }
-    this.tray.setToolTip(`Alto — ${message}`);
+    this.tray.setToolTip(t(this.locale, 'tray.tooltip', { message }));
     this.tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: message, enabled: false },
         ...(checked ? [{ label: checked, enabled: false }] : []),
         { type: 'separator' },
-        { label: 'Open', click: () => this.actions.open() },
-        { label: 'Sync Now', click: () => this.actions.syncNow() },
+        { label: t(this.locale, 'common.open'), click: () => this.actions.open() },
+        { label: t(this.locale, 'common.syncNow'), click: () => this.actions.syncNow() },
         { type: 'separator' },
-        { label: 'Quit', click: () => this.actions.quit() },
+        { label: t(this.locale, 'common.quit'), click: () => this.actions.quit() },
       ]),
     );
   }
