@@ -306,8 +306,8 @@ export const fr: Messages = {
   'error.folder.localProtectedBody':
     'Choisissez un autre dossier afin qu’Alto ne synchronise pas sa propre configuration ou son cache.',
   'error.folder.duplicate': 'Ces dossiers sont déjà synchronisés',
-  'error.folder.localOverlap': "'{path}' chevauche un dossier qui est déjà synchronisé.",
-  'error.folder.remoteOverlap': "'/{path}' chevauche un dossier distant qui est déjà synchronisé.",
+  'error.folder.localOverlap': "'{path}' chevauche '{existing}', qui est déjà synchronisé.",
+  'error.folder.remoteOverlap': "'/{path}' chevauche '{existing}', qui est déjà synchronisé.",
   'error.folder.overlapBody': 'Les dossiers synchronisés ne peuvent pas être imbriqués.',
   'error.folder.remoteNotDir': 'Le chemin distant est un fichier, pas un dossier',
   'error.folder.remoteCheck': 'Impossible de vérifier le dossier distant',

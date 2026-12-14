@@ -302,8 +302,8 @@ export const es: Messages = {
   'error.folder.localProtectedBody':
     'Elige una carpeta diferente para que Alto no sincronice su propia configuración o caché.',
   'error.folder.duplicate': 'Estas carpetas ya se están sincronizando',
-  'error.folder.localOverlap': "'{path}' se superpone con una carpeta que ya se está sincronizando.",
-  'error.folder.remoteOverlap': "'/{path}' se superpone con una carpeta remota que ya se está sincronizando.",
+  'error.folder.localOverlap': "'{path}' se superpone con '{existing}', que ya se está sincronizando.",
+  'error.folder.remoteOverlap': "'/{path}' se superpone con '{existing}', que ya se está sincronizando.",
   'error.folder.overlapBody': 'Las carpetas sincronizadas no pueden estar una dentro de la otra.',
   'error.folder.remoteNotDir': 'La ruta remota es un archivo, no una carpeta',
   'error.folder.remoteCheck': 'No se pudo comprobar la carpeta remota',

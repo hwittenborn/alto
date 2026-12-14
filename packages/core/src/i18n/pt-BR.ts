@@ -303,8 +303,8 @@ export const ptBR: Messages = {
   'error.folder.localProtectedBody':
     'Escolha uma pasta diferente para que o Alto não sincronize sua própria configuração ou cache.',
   'error.folder.duplicate': 'Essas pastas já estão sendo sincronizadas',
-  'error.folder.localOverlap': "'{path}' se sobrepõe a uma pasta que já está sendo sincronizada.",
-  'error.folder.remoteOverlap': "'/{path}' se sobrepõe a uma pasta remota que já está sendo sincronizada.",
+  'error.folder.localOverlap': "'{path}' se sobrepõe a '{existing}', que já está sendo sincronizada.",
+  'error.folder.remoteOverlap': "'/{path}' se sobrepõe a '{existing}', que já está sendo sincronizada.",
   'error.folder.overlapBody': 'Pastas sincronizadas não podem ficar uma dentro da outra.',
   'error.folder.remoteNotDir': 'O caminho remoto é um arquivo, não uma pasta',
   'error.folder.remoteCheck': 'Não foi possível verificar a pasta remota',

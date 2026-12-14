@@ -7,6 +7,7 @@ import { DEFAULT_LOCALE, type Locale, t } from './i18n/index.ts';
 import {
   baseName,
   formatLocalPath,
+  formatRemotePath,
   isWithin,
   joinPath,
   normalizeLocalPath,
@@ -526,14 +527,22 @@ export class Alto implements AltoClient {
       if (isWithin(localPath, f.localPath) || isWithin(f.localPath, localPath)) {
         return fail(
           'local-overlap',
-          t(this.locale, 'error.folder.localOverlap', { path: formatLocalPath(localPath, fs.homeDir) }),
+          t(this.locale, 'error.folder.localOverlap', {
+            path: formatLocalPath(localPath, fs.homeDir),
+            existing: formatLocalPath(f.localPath, fs.homeDir),
+          }),
           { body: t(this.locale, 'error.folder.overlapBody') },
         );
       }
       if (f.remote === remote && (isWithin(remotePath, f.remotePath) || isWithin(f.remotePath, remotePath))) {
-        return fail('remote-overlap', t(this.locale, 'error.folder.remoteOverlap', { path: remotePath }), {
-          body: t(this.locale, 'error.folder.overlapBody'),
-        });
+        return fail(
+          'remote-overlap',
+          t(this.locale, 'error.folder.remoteOverlap', {
+            path: remotePath,
+            existing: formatRemotePath(f.remotePath),
+          }),
+          { body: t(this.locale, 'error.folder.overlapBody') },
+        );
       }
     }
 
