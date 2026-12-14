@@ -3,6 +3,7 @@ import { useAltoState } from '@alto/react';
 import {
   AdwAboutDialog,
   AdwActionRow,
+  AdwComboRow,
   AdwDialog,
   AdwHeaderBar,
   AdwPreferencesGroup,
@@ -44,6 +45,8 @@ export function AboutDialog({ visible, onClosed }: { visible: boolean; onClosed(
   );
 }
 
+const CONCURRENCY_OPTIONS = [1, 2, 3, 4] as const;
+
 export function PreferencesDialog({ visible, onClosed }: { visible: boolean; onClosed(): void }) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const rcloneVersion = useAltoState((s) => s.rcloneVersion);
@@ -66,6 +69,19 @@ export function PreferencesDialog({ visible, onClosed }: { visible: boolean; onC
                 active={info?.autostart ?? false}
                 onActiveChanged={(active) => {
                   void host.setAutostart(active).then((autostart) => setInfo((i) => (i ? { ...i, autostart } : i)));
+                }}
+              />
+              <AdwComboRow
+                title="Simultaneous Folders"
+                subtitle="How many folders can sync at the same time"
+                items={CONCURRENCY_OPTIONS.map((n) => String(n))}
+                selected={Math.max(0, CONCURRENCY_OPTIONS.indexOf((info?.folderConcurrency ?? 2) as 1 | 2 | 3 | 4))}
+                onSelected={(index) => {
+                  const chosen = CONCURRENCY_OPTIONS[index];
+                  if (!chosen) return;
+                  void host
+                    .setFolderConcurrency(chosen)
+                    .then((folderConcurrency) => setInfo((i) => (i ? { ...i, folderConcurrency } : i)));
                 }}
               />
             </AdwPreferencesGroup>

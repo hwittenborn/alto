@@ -4,6 +4,8 @@ import type { ProviderId } from './providers.ts';
 export interface LocalFs {
   /** The user's home directory (used for `~` display and path expansion). */
   readonly homeDir: string;
+  /** Paths that should never be synced (e.g. Alto's own config/cache directories). */
+  readonly protectedPaths?: readonly string[];
   stat(path: string): Promise<{ isDir: boolean } | null>;
   /** Read a small text file. Returns null when the file doesn't exist. */
   readTextFile(path: string): Promise<string | null>;
