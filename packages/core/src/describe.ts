@@ -68,16 +68,47 @@ export function folderStatusText(folder: FolderView): string {
   }
 }
 
-/** "15.7 MB of 65.0 MB · 3.8 MB/s", when the sizes of what's transferred are known. */
+export function formatEta(seconds: number): string {
+  if (seconds < 60) return 'under 1 min';
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
+  if (seconds < 4 * 3600) {
+    const totalMin = Math.round(seconds / 300) * 5;
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return m > 0 ? `${h} h ${m} min` : `${h} h`;
+  }
+  if (seconds < 86400) return `~${Math.round(seconds / 3600)} h`;
+  if (seconds < 3 * 86400) {
+    const d = Math.floor(seconds / 86400);
+    const h = Math.round((seconds % 86400) / 3600);
+    return h > 0 && h < 24 ? `~${d} d ${h} h` : `~${d} d`;
+  }
+  return `~${Math.round(seconds / 86400)} d`;
+}
+
+function formatClockTime(ms: number): string {
+  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
+}
+
+/** "15.7 MB of 65.0 MB · 3.8 MB/s\nStarted 09:03 · 12 min left", when the sizes of what's transferred are known. */
 export function progressBytesText(progress: FolderProgress): string | null {
   if (progress.bytesTotal <= 0) return null;
-  const text = `${formatBytes(progress.bytesDone)} of ${formatBytes(progress.bytesTotal)}`;
-  return progress.speed > 0 ? `${text} · ${formatBytes(progress.speed)}/s` : text;
+  const line1Parts = [`${formatBytes(progress.bytesDone)} of ${formatBytes(progress.bytesTotal)}`];
+  if (progress.speed > 0) line1Parts.push(`${formatBytes(progress.speed)}/s`);
+  const line1 = line1Parts.join(' · ');
+
+  const line2Parts: string[] = [];
+  if (progress.startedAt) line2Parts.push(`Started ${formatClockTime(progress.startedAt)}`);
+  if (progress.etaSeconds != null && progress.etaSeconds > 0) line2Parts.push(`${formatEta(progress.etaSeconds)} left`);
+  const line2 = line2Parts.join(' · ');
+
+  return line2 ? `${line1}\n${line2}` : line1;
 }
 
 /** "4 of 6 items" done. */
 export function progressCountText(progress: FolderProgress): string {
-  return `${progress.done} of ${progress.total} ${progress.total === 1 ? 'item' : 'items'}`;
+  const totalStr = `${progress.total}${progress.discovering ? '+' : ''}`;
+  return `${progress.done} of ${totalStr} ${progress.total === 1 && !progress.discovering ? 'item' : 'items'}`;
 }
 
 /** How far along a sync is (0–1): by bytes when the sizes are known, so one large file fills it as it goes. */
