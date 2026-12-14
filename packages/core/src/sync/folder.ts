@@ -1,4 +1,3 @@
-import PQueue from 'p-queue';
 import { EXCLUSION_FILE_NAME, Exclusions } from '../exclusions.ts';
 
 import { baseName, depth, formatLocalPath, isWithin, joinPath, parentPath, splitExtension } from '../paths.ts';
@@ -6,7 +5,7 @@ import type { Platform } from '../platform.ts';
 import { type RcloneClient, RcloneError } from '../rclone/client.ts';
 import { parseRcloneTime, precisionToToleranceMs } from '../rclone/time.ts';
 import type { RcloneListItem } from '../rclone/types.ts';
-import type { AltoStorage, FolderRecord } from '../storage.ts';
+import type { AltoStorage, FolderRecord, SyncCheckpoint } from '../storage.ts';
 import { conflictIssueId, errorIssueId, massDeletionIssueId, type SyncIssue } from './issues.ts';
 import { countBaselineFiles, matchesSnapshot, planSync } from './planner.ts';
 import {
@@ -34,6 +33,17 @@ export interface FolderProgress {
   bytesTotal: number;
   /** Bytes per second. */
   speed: number;
+  /** Estimated seconds remaining, when known. */
+  etaSeconds?: number | null;
+  /** True while incremental discovery is still scanning remaining subdirectories. */
+  discovering?: boolean;
+  /** Timestamp (ms) when the sync transfer phase started. */
+  startedAt?: number;
+}
+
+export interface CheckingDetail {
+  stage: 'scanning' | 'local-done' | 'remote-done' | 'comparing';
+  count?: number;
 }
 
 export interface FolderRuntime {
@@ -43,6 +53,7 @@ export interface FolderRuntime {
   /** When both sides were last compared in full (a completed sync cycle). */
   lastCheckedAt: number | null;
   progress: FolderProgress | null;
+  checkingDetail?: CheckingDetail | null;
   issues: SyncIssue[];
 }
 
@@ -118,6 +129,7 @@ function toItemState(item: RcloneListItem): ItemState {
     isDir: item.IsDir,
     size: item.IsDir ? -1 : item.Size,
     mtime: parseRcloneTime(item.ModTime),
+    ...(item.ID ? { remoteId: item.ID } : {}),
   };
 }
 
@@ -126,6 +138,7 @@ function baselineEntry(local: ItemState, remote: ItemState): BaselineEntry {
     isDir: local.isDir,
     local: { size: local.size, mtime: local.mtime },
     remote: { size: remote.size, mtime: remote.mtime },
+    ...(remote.remoteId ? { remoteId: remote.remoteId } : {}),
   };
 }
 
@@ -149,6 +162,138 @@ function isTransient(err: unknown): boolean {
   );
 }
 
+/** Provider rate-limit / congestion responses where slowing down avoids temporary blocks. */
+function isRateLimit(err: unknown): boolean {
+  return /429|rate.?limit|userRateLimitExceeded|too many requests|slow down|503|service unavailable|backendError/i.test(
+    errorMessage(err),
+  );
+}
+
+function sleepWithSignal(ms: number, signal: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
+ * AIMD (Additive Increase / Multiplicative Decrease) concurrency gate:
+ * starts at `maxConcurrency`, backs off when the cloud provider throttles,
+ * and ramps back up after sustained successes.
+ */
+class AdaptiveGate {
+  private activeLimit: number;
+  private inFlight = 0;
+  private backoffMs = 0;
+  private cooldownUntil = 0;
+  private successStreak = 0;
+  private readonly waiters: Array<() => void> = [];
+
+  constructor(private readonly maxConcurrency: number) {
+    this.activeLimit = Math.max(1, maxConcurrency);
+  }
+
+  private wake(): void {
+    let available = Math.max(0, this.activeLimit - this.inFlight);
+    while (this.waiters.length > 0 && available > 0) {
+      available--;
+      this.waiters.shift()!();
+    }
+  }
+
+  async acquire(signal: AbortSignal): Promise<boolean> {
+    while (!signal.aborted) {
+      const waitMs = this.cooldownUntil - Date.now();
+      if (waitMs > 0) {
+        await sleepWithSignal(Math.min(waitMs, 500), signal);
+        continue;
+      }
+      if (this.inFlight < this.activeLimit) {
+        this.inFlight++;
+        return true;
+      }
+      await new Promise<void>((resolve) => {
+        const waiter = () => {
+          signal.removeEventListener('abort', onAbort);
+          resolve();
+        };
+        const onAbort = () => {
+          const idx = this.waiters.indexOf(waiter);
+          if (idx >= 0) this.waiters.splice(idx, 1);
+          resolve();
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+        this.waiters.push(waiter);
+      });
+    }
+    return false;
+  }
+
+  release(): void {
+    if (this.inFlight > 0) this.inFlight--;
+    this.wake();
+  }
+
+  onSuccess(): void {
+    this.successStreak++;
+    if (this.successStreak >= 20) {
+      this.successStreak = 0;
+      this.backoffMs = Math.floor(this.backoffMs / 2);
+      if (this.activeLimit < this.maxConcurrency) {
+        this.activeLimit++;
+        this.wake();
+      }
+    }
+  }
+
+  onRateLimit(): void {
+    this.successStreak = 0;
+    this.activeLimit = Math.max(1, Math.floor(this.activeLimit / 2));
+    this.backoffMs = this.backoffMs === 0 ? 2_000 : Math.min(30_000, this.backoffMs * 2);
+    this.cooldownUntil = Math.max(this.cooldownUntil, Date.now() + this.backoffMs);
+  }
+}
+
+/** Run `fn` across `items` with adaptive concurrency without queuing all closures upfront. */
+async function runPool<T>(
+  items: readonly T[],
+  concurrency: number,
+  signal: AbortSignal,
+  fn: (item: T) => Promise<void>,
+  gate?: AdaptiveGate,
+): Promise<void> {
+  if (items.length === 0 || signal.aborted) return;
+  const workers = Math.min(Math.max(1, concurrency), items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      while (!signal.aborted) {
+        const index = next++;
+        if (index >= items.length) return;
+        if (gate) {
+          const ok = await gate.acquire(signal);
+          if (!ok) return;
+          try {
+            await fn(items[index]!);
+          } finally {
+            gate.release();
+          }
+        } else {
+          await fn(items[index]!);
+        }
+      }
+    }),
+  );
+}
+
 /**
  * One local folder paired with a folder on a remote, and everything needed to
  * keep the two in sync: listing, planning, executing and conflict resolution.
@@ -169,6 +314,8 @@ export class SyncFolder {
   needsResync = false;
   /** Local files the last cycle left alone because they were still changing (see SETTLE_TIME). */
   settling: string[] = [];
+  /** Duration of the last full scan (ms), used to adapt poll frequency for huge folders. */
+  lastScanDurationMs = 0;
 
   private readonly deps: SyncFolderDeps;
   private baseline: Baseline | null = null;
@@ -292,6 +439,11 @@ export class SyncFolder {
   }
 
   private async listSide(side: Side): Promise<Listing> {
+    if (side === 'local' && this.deps.platform.localFs.listDir) {
+      const listing = await this.deps.platform.localFs.listDir(this.record.localPath, this.signal);
+      this.checkCancelled();
+      return listing;
+    }
     const items = await this.deps.rclone.list(
       this.fs(side),
       '',
@@ -299,7 +451,15 @@ export class SyncFolder {
       { signal: this.signal },
     );
     const listing: Listing = new Map();
-    for (const item of items) listing.set(item.Path, toItemState(item));
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]!;
+      listing.set(item.Path, toItemState(item));
+      // Yield periodically so 300k+ item lists don't stall UI/IPC responsiveness.
+      if ((i + 1) % 5_000 === 0) {
+        await new Promise<void>((r) => setTimeout(r, 0));
+        this.checkCancelled();
+      }
+    }
     return listing;
   }
 
@@ -358,7 +518,7 @@ export class SyncFolder {
   private async cycle(scope?: string[]): Promise<void> {
     this.needsResync = false;
     this.settling = [];
-    this.update({ phase: 'checking', message: null, progress: null });
+    this.update({ phase: 'checking', message: null, progress: null, checkingDetail: { stage: 'scanning' } });
 
     const cycleIssues = new Map<string, SyncIssue>();
     const now = Date.now();
@@ -379,28 +539,70 @@ export class SyncFolder {
 
       const info = await this.deps.getRemoteInfo(this.record.remote, this.signal);
       const tolerance = precisionToToleranceMs(info.precision);
-      const synced = await this.loadBaseline();
 
       if (scope) {
+        const synced = await this.loadBaseline();
         const narrowed = await this.planPaths(scope, synced, tolerance, info);
         if (narrowed) {
           await this.runNarrowCycle(scope, narrowed, info, now);
           return;
         }
+      } else if (
+        localFs.listDirShallow &&
+        this.deps.storage.loadBaselineDir &&
+        this.deps.storage.loadCheckpoints &&
+        this.deps.storage.saveCheckpoints &&
+        this.deps.storage.clearCheckpoints
+      ) {
+        const existingCheckpoints = await this.deps.storage.loadCheckpoints(this.id);
+        const resumePending = existingCheckpoints.some((c) => c.status === 'pending');
+        const largeFolder =
+          resumePending || (await localFs.hasMoreEntries?.(this.record.localPath, 500, this.signal)) === true;
+        if (largeFolder) {
+          await this.runIncrementalCycle(info, tolerance, cycleIssues, pushError, existingCheckpoints);
+          return;
+        }
       }
 
+      const synced = await this.loadBaseline();
+
       let remoteRootMissing = false;
+      let localDone = false;
+      let remoteDone = false;
+      const scanStarted = Date.now();
       const [local, remote] = await Promise.all([
-        this.listSide('local'),
-        this.listSide('remote').catch((err) => {
-          if (err instanceof RcloneError && err.isDirNotFound) {
-            remoteRootMissing = true;
-            return new Map() as Listing;
-          }
-          throw err;
+        this.listSide('local').then((l) => {
+          localDone = true;
+          this.deps.platform.log?.(
+            'debug',
+            `[${this.record.remote}:${this.record.remotePath}] local scan done: ${l.size} items (${Date.now() - scanStarted}ms)`,
+          );
+          if (!remoteDone) this.update({ checkingDetail: { stage: 'local-done', count: l.size } });
+          return l;
         }),
+        this.listSide('remote')
+          .then((r) => {
+            remoteDone = true;
+            this.deps.platform.log?.(
+              'debug',
+              `[${this.record.remote}:${this.record.remotePath}] remote scan done: ${r.size} items (${Date.now() - scanStarted}ms)`,
+            );
+            if (!localDone) this.update({ checkingDetail: { stage: 'remote-done', count: r.size } });
+            return r;
+          })
+          .catch((err) => {
+            remoteDone = true;
+            if (err instanceof RcloneError && err.isDirNotFound) {
+              remoteRootMissing = true;
+              return new Map() as Listing;
+            }
+            throw err;
+          }),
       ]);
+      this.lastScanDurationMs = Date.now() - scanStarted;
       this.checkCancelled();
+      this.update({ checkingDetail: { stage: 'comparing', count: Math.max(local.size, remote.size) } });
+      await new Promise<void>((r) => setTimeout(r, 0));
       const baseline = this.holdBackSettling(local, remote, synced);
 
       // Sync the shared exclusion file first, so rules changed on another
@@ -419,8 +621,8 @@ export class SyncFolder {
       }
       for (const map of [local, remote]) map.delete(EXCLUSION_FILE_NAME);
       const exclusions = await this.readExclusions();
-      const restBaseline = new Map(baseline);
-      restBaseline.delete(EXCLUSION_FILE_NAME);
+      const restBaseline = baseline.has(EXCLUSION_FILE_NAME) ? new Map(baseline) : baseline;
+      if (restBaseline !== baseline) restBaseline.delete(EXCLUSION_FILE_NAME);
 
       const plan = planSync({
         local,
@@ -430,6 +632,10 @@ export class SyncFolder {
         mtimeTolerance: tolerance,
         remoteCaseInsensitive: info.caseInsensitive,
       });
+      this.deps.platform.log?.(
+        'debug',
+        `[${this.record.remote}:${this.record.remotePath}] plan: ${plan.summary.uploads} uploads, ${plan.summary.downloads} downloads, ${plan.summary.localDeletes + plan.summary.remoteDeletes} deletes, ${plan.summary.conflicts} conflicts`,
+      );
 
       // Guard against propagating a mass deletion (wrong folder emptied,
       // remote folder wiped by another client, …) without confirmation.
@@ -458,13 +664,17 @@ export class SyncFolder {
         }
       }
 
+      // Release large local/remote listings before transfers start so GC can reclaim them.
+      local.clear();
+      remote.clear();
+
       if (held) {
         // Keep previously detected conflicts visible while waiting.
         for (const issue of this.issues.values()) {
           if (issue.kind === 'conflict') cycleIssues.set(issue.id, issue);
         }
         this.replaceIssues(cycleIssues);
-        this.update({ phase: 'idle', progress: null, lastCheckedAt: Date.now() });
+        this.update({ phase: 'idle', progress: null, checkingDetail: null, lastCheckedAt: Date.now() });
         return;
       }
 
@@ -474,21 +684,523 @@ export class SyncFolder {
       this.heldDeletions.clear();
 
       this.replaceIssues(cycleIssues);
-      this.update({ phase: 'idle', message: null, progress: null, lastCheckedAt: Date.now() });
+      this.update({ phase: 'idle', message: null, progress: null, checkingDetail: null, lastCheckedAt: Date.now() });
+      if (this.baseline && this.baseline.size >= 50_000) this.baseline = null;
     } catch (err) {
       await this.flushBaseline().catch(() => {});
       if (err instanceof CancelledError || this.signal.aborted) {
-        this.update({ phase: this.record.paused ? 'paused' : 'idle', progress: null });
+        this.update({ phase: this.record.paused ? 'paused' : 'idle', progress: null, checkingDetail: null });
         return;
       }
       // Keep last known issues; report the folder-level failure.
       for (const issue of this.issues.values()) cycleIssues.set(issue.id, issue);
       this.replaceIssues(cycleIssues);
       if (err instanceof RcloneError && err.isConnectivity) {
-        this.update({ phase: 'offline', message: err.message, progress: null });
+        this.update({ phase: 'offline', message: err.message, progress: null, checkingDetail: null });
       } else {
-        this.update({ phase: 'error', message: errorMessage(err), progress: null });
+        this.update({ phase: 'error', message: errorMessage(err), progress: null, checkingDetail: null });
       }
+    }
+  }
+
+  /**
+   * Incremental subfolder-by-subfolder sync for large folders (300k–2M+ files):
+   * discovers directories lazily and starts uploading immediately without
+   * loading the entire tree into RAM or deleting files on incomplete scans.
+   */
+  private async runIncrementalCycle(
+    info: RemoteFsInfo,
+    tolerance: number | null,
+    cycleIssues: Map<string, SyncIssue>,
+    pushError: (path: string, message: string) => void,
+    initialCheckpoints: SyncCheckpoint[],
+  ): Promise<void> {
+    const signal = this.signal;
+    const localFs = this.deps.platform.localFs;
+    const storage = this.deps.storage;
+    const listLocalShallow = localFs.listDirShallow!.bind(localFs);
+    const loadBaselineDir = storage.loadBaselineDir!.bind(storage);
+    const saveCheckpoints = storage.saveCheckpoints!.bind(storage);
+    const clearCheckpoints = storage.clearCheckpoints!.bind(storage);
+
+    const group = `alto-folder-${this.id}`;
+    const scanStarted = Date.now();
+    const exclusions = await this.readExclusions();
+    this.checkCancelled();
+
+    const doneDirs = new Set<string>();
+    const pendingQueue: string[] = [];
+    for (const cp of initialCheckpoints) {
+      if (cp.status === 'done') doneDirs.add(cp.dirPath);
+      else pendingQueue.push(cp.dirPath);
+    }
+    if (pendingQueue.length === 0) {
+      pendingQueue.push('');
+      await saveCheckpoints(this.id, [{ dirPath: '', status: 'pending', updatedAt: Date.now() }]);
+    }
+    const queuedDirs = new Set<string>(pendingQueue);
+    this.deps.platform.log?.(
+      'debug',
+      `[${this.record.remote}:${this.record.remotePath}] [incremental] start: ${pendingQueue.length} pending, ${doneDirs.size} done`,
+    );
+
+    const progress: FolderProgress = {
+      done: 0,
+      total: 0,
+      current: [],
+      bytesDone: 0,
+      bytesTotal: 0,
+      speed: 0,
+      etaSeconds: null,
+      discovering: true,
+      startedAt: Date.now(),
+    };
+    let discoveredTotal = 0;
+    let discoveredBytes = 0;
+    let lastPublished = 0;
+    let publishTimer: ReturnType<typeof setTimeout> | null = null;
+    const flushPublish = () => {
+      if (publishTimer) {
+        clearTimeout(publishTimer);
+        publishTimer = null;
+      }
+      if (!signal.aborted && progress.total > 0) {
+        lastPublished = Date.now();
+        this.update({ phase: 'syncing', progress: { ...progress }, checkingDetail: null });
+      }
+    };
+    const publish = () => {
+      if (signal.aborted || progress.total === 0) return;
+      const elapsed = Date.now() - lastPublished;
+      if (elapsed >= 1_000) {
+        flushPublish();
+      } else if (!publishTimer) {
+        publishTimer = setTimeout(flushPublish, 1_000 - elapsed);
+      }
+    };
+    const begin = (op: TransferOp, path: string) => {
+      progress.current = [...progress.current, { op, path }];
+      publish();
+    };
+    const end = (path: string) => {
+      progress.current = progress.current.filter((c) => c.path !== path);
+      progress.done += 1;
+      publish();
+    };
+
+    let completedBytes = 0;
+    const etaEstimator = createEtaEstimator();
+    const pollStats = () => {
+      if (progress.total === 0) return;
+      void this.deps.rclone
+        .stats(group)
+        .then((stats) => {
+          const now = Date.now();
+          const bytesDone = Math.max(completedBytes, Math.min(stats.bytes, progress.bytesTotal || stats.bytes));
+          const activeSpeed = (stats.transferring ?? []).reduce(
+            (sum, item) => sum + (item.speed || item.speedAvg || 0),
+            0,
+          );
+          const { speed, etaSeconds } = etaEstimator.update({
+            now,
+            startedAt: progress.startedAt ?? now,
+            bytesDone,
+            bytesTotal: progress.bytesTotal,
+            itemsDone: progress.done,
+            itemsTotal: progress.total,
+            activeSpeed,
+            statsSpeed: stats.speed,
+          });
+          progress.speed = speed;
+          progress.bytesDone = bytesDone;
+          progress.etaSeconds = etaSeconds;
+          publish();
+        })
+        .catch(() => {});
+    };
+    const poll = setInterval(pollStats, 1_000);
+
+    // Instant SQLite cache lookup (< 2 ms) + stale-while-revalidate background refresh
+    // so reopening Alto immediately shows total & remaining files/bytes without waiting.
+    if (storage.countBaselineFiles) {
+      const cachedStats = storage.loadFolderStats ? await storage.loadFolderStats(this.id).catch(() => null) : null;
+      const syncedNow = await storage.countBaselineFiles(this.id).catch(() => ({ files: 0, bytes: 0 }));
+      if (cachedStats) {
+        const estRemainingFiles = Math.max(0, cachedStats.localFiles - syncedNow.files);
+        const estRemainingBytes = Math.max(0, cachedStats.localBytes - syncedNow.bytes);
+        if (estRemainingFiles > 0) {
+          progress.total = Math.max(discoveredTotal, estRemainingFiles + progress.done);
+          progress.bytesTotal = Math.max(discoveredBytes, estRemainingBytes + completedBytes);
+          flushPublish();
+        }
+      }
+
+      const isStale = !cachedStats || Date.now() - cachedStats.updatedAt > 15 * 60_000;
+      if (isStale && localFs.countLocalStats) {
+        void Promise.all([
+          localFs.countLocalStats(this.record.localPath, signal),
+          storage.countBaselineFiles(this.id),
+        ])
+          .then(async ([localStats, syncedStats]) => {
+            const nowTs = Date.now();
+            await storage
+              .saveFolderStats?.(this.id, {
+                localFiles: localStats.files,
+                localBytes: localStats.bytes,
+                updatedAt: nowTs,
+              })
+              .catch(() => {});
+            if (signal.aborted || producerDone) return;
+            const estRemainingFiles = Math.max(0, localStats.files - syncedStats.files);
+            const estRemainingBytes = Math.max(0, localStats.bytes - syncedStats.bytes);
+            progress.total = Math.max(discoveredTotal, estRemainingFiles + progress.done);
+            progress.bytesTotal = Math.max(discoveredBytes, estRemainingBytes + completedBytes);
+            flushPublish();
+          })
+          .catch(() => {});
+      }
+    }
+
+    type DirWork = {
+      dirPath: string;
+      remoteMissing: boolean;
+      mkdirs: Extract<PlanAction, { type: 'mkdir' }>[];
+      verifies: Extract<PlanAction, { type: 'verify' }>[];
+      copies: Extract<PlanAction, { type: 'copy' }>[];
+    };
+    const MAX_BUFFERED_DIRS = 2;
+    const buffer: DirWork[] = [];
+    let producerDone = false;
+    let producerError: unknown = null;
+    let wakeProducer: (() => void) | null = null;
+    let wakeConsumer: (() => void) | null = null;
+
+    const notifyProducer = () => {
+      const fn = wakeProducer;
+      wakeProducer = null;
+      fn?.();
+    };
+    const notifyConsumer = () => {
+      const fn = wakeConsumer;
+      wakeConsumer = null;
+      fn?.();
+    };
+    const onAbortWake = () => {
+      notifyProducer();
+      notifyConsumer();
+    };
+    signal.addEventListener('abort', onAbortWake, { once: true });
+
+    const concurrency = Math.max(1, this.deps.concurrency);
+    const gate = new AdaptiveGate(concurrency);
+    const guarded = async (path: string, op: TransferOp, fn: () => Promise<void>) => {
+      if (signal.aborted) return;
+      begin(op, path);
+      try {
+        await fn();
+        gate.onSuccess();
+      } catch (err) {
+        if (signal.aborted) return;
+        if (isRateLimit(err)) {
+          gate.onRateLimit();
+          this.needsResync = true;
+        } else if (isTransient(err)) {
+          this.needsResync = true;
+        } else {
+          pushError(path, errorMessage(err));
+        }
+      } finally {
+        end(path);
+      }
+    };
+
+    const persistBatch = async (upserts: Map<string, BaselineEntry>) => {
+      if (upserts.size === 0) return;
+      const copy = new Map(upserts);
+      upserts.clear();
+      await storage.updateBaseline(this.id, { upserts: copy, deletes: new Set() });
+    };
+
+    const producer = (async () => {
+      try {
+        let scannedItems = 0;
+        while (pendingQueue.length > 0 && !signal.aborted) {
+          const dirPath = pendingQueue.shift()!;
+          if (doneDirs.has(dirPath)) continue;
+
+          while (buffer.length >= MAX_BUFFERED_DIRS && !signal.aborted) {
+            await new Promise<void>((r) => {
+              wakeProducer = r;
+            });
+          }
+          if (signal.aborted) break;
+
+          let remoteMissing = false;
+          const [local, remoteItems] = await Promise.all([
+            listLocalShallow(this.record.localPath, dirPath, signal),
+            this.deps.rclone
+              .list(this.remoteFs, dirPath, { recurse: false, noMimeType: true }, { signal })
+              .catch((err) => {
+                if (err instanceof RcloneError && err.isDirNotFound) {
+                  remoteMissing = true;
+                  return [] as RcloneListItem[];
+                }
+                throw err;
+              }),
+          ]);
+          this.checkCancelled();
+
+          const remote: Listing = new Map();
+          for (const item of remoteItems) {
+            const rel = dirPath && !item.Path.startsWith(`${dirPath}/`) ? joinPath(dirPath, item.Name) : item.Path;
+            remote.set(rel, toItemState(item));
+          }
+
+          scannedItems += Math.max(local.size, remote.size);
+          if (progress.total === 0) {
+            this.update({ checkingDetail: { stage: 'comparing', count: scannedItems } });
+          }
+
+          // Queue child directories (excluding ignored ones) for incremental traversal.
+          const newCheckpoints: SyncCheckpoint[] = [];
+          const nowTs = Date.now();
+          for (const [rel, item] of local) {
+            if (!item.isDir || exclusions.isExcluded(rel, true)) continue;
+            if (!doneDirs.has(rel) && !queuedDirs.has(rel)) {
+              queuedDirs.add(rel);
+              pendingQueue.push(rel);
+              newCheckpoints.push({ dirPath: rel, status: 'pending', updatedAt: nowTs });
+            }
+          }
+          for (const [rel, item] of remote) {
+            if (!item.isDir || exclusions.isExcluded(rel, true)) continue;
+            if (!doneDirs.has(rel) && !queuedDirs.has(rel)) {
+              queuedDirs.add(rel);
+              pendingQueue.push(rel);
+              newCheckpoints.push({ dirPath: rel, status: 'pending', updatedAt: nowTs });
+            }
+          }
+          if (newCheckpoints.length > 0) await saveCheckpoints(this.id, newCheckpoints);
+
+          const dirBaseline = await loadBaselineDir(this.id, dirPath);
+          const heldBaseline = this.holdBackSettling(local, remote, dirBaseline);
+          const plan = planSync({
+            local,
+            remote,
+            baseline: heldBaseline,
+            exclusions,
+            mtimeTolerance: tolerance,
+            remoteCaseInsensitive: info.caseInsensitive,
+          });
+
+          const recordBatch = new Map<string, BaselineEntry>();
+          const mkdirs: Extract<PlanAction, { type: 'mkdir' }>[] = [];
+          const verifies: Extract<PlanAction, { type: 'verify' }>[] = [];
+          const rawCopies: Extract<PlanAction, { type: 'copy' }>[] = [];
+
+          for (const a of plan.actions) {
+            // Never delete or replace items during an incomplete incremental scan.
+            if (a.type === 'delete' || a.type === 'replace' || a.type === 'forget') continue;
+            if (a.type === 'record') {
+              recordBatch.set(a.path, baselineEntry(a.local, a.remote));
+              if (recordBatch.size >= 200) await persistBatch(recordBatch);
+            } else if (a.type === 'error') {
+              pushError(a.path, a.message);
+            } else if (a.type === 'conflict') {
+              this.addIssue(
+                {
+                  id: conflictIssueId(a.path),
+                  kind: 'conflict',
+                  path: a.path,
+                  reason: a.reason,
+                  local: a.local,
+                  remote: a.remote,
+                  detectedAt: Date.now(),
+                },
+                cycleIssues,
+              );
+            } else if (a.type === 'mkdir') {
+              mkdirs.push(a);
+              discoveredTotal++;
+              progress.total = Math.max(progress.total, discoveredTotal);
+            } else if (a.type === 'verify') {
+              verifies.push(a);
+              discoveredTotal++;
+              progress.total = Math.max(progress.total, discoveredTotal);
+            } else if (a.type === 'copy') {
+              rawCopies.push(a);
+              discoveredTotal++;
+              progress.total = Math.max(progress.total, discoveredTotal);
+              if (a.source.size > 0) {
+                discoveredBytes += a.source.size;
+                progress.bytesTotal = Math.max(progress.bytesTotal, discoveredBytes);
+              }
+            }
+          }
+          await persistBatch(recordBatch);
+
+          const copies = interleaveCopies(rawCopies);
+          this.deps.platform.log?.(
+            'debug',
+            `[${this.record.remote}:${this.record.remotePath}] [incremental] dir '${dirPath || '/'}': ${copies.length} transfers, ${verifies.length} verifies, ${mkdirs.length} mkdirs`,
+          );
+          if (progress.total > 0) publish();
+
+          buffer.push({ dirPath, remoteMissing, mkdirs, verifies, copies });
+          notifyConsumer();
+        }
+      } catch (err) {
+        producerError = err;
+      } finally {
+        producerDone = true;
+        progress.discovering = false;
+        progress.total = discoveredTotal;
+        progress.bytesTotal = discoveredBytes;
+        flushPublish();
+        notifyConsumer();
+      }
+    })();
+
+    const consumer = (async () => {
+      while (!signal.aborted) {
+        while (buffer.length === 0 && !producerDone && !signal.aborted) {
+          await new Promise<void>((r) => {
+            wakeConsumer = r;
+          });
+        }
+        if (signal.aborted) break;
+        const work = buffer.shift();
+        if (!work) {
+          if (producerDone) break;
+          continue;
+        }
+        notifyProducer();
+
+        const dirUpserts = new Map<string, BaselineEntry>();
+        const recordAsync = async (path: string, entry: BaselineEntry) => {
+          dirUpserts.set(path, entry);
+          if (dirUpserts.size >= 50) await persistBatch(dirUpserts);
+        };
+
+        if (work.remoteMissing && (work.mkdirs.length > 0 || work.copies.length > 0)) {
+          if (work.dirPath === '') await this.ensureRemoteRoot();
+          else await this.deps.rclone.mkdir(this.remoteFs, work.dirPath, { signal });
+        }
+
+        if (work.mkdirs.length > 0) {
+          await runPool(
+            work.mkdirs,
+            concurrency,
+            signal,
+            (a) =>
+              guarded(a.path, a.side === 'local' ? 'mkdir-local' : 'mkdir-remote', async () => {
+                await this.deps.rclone.mkdir(this.fs(a.side), a.path, { signal });
+                const [l, r] = await Promise.all([this.statSide('local', a.path), this.statSide('remote', a.path)]);
+                if (l?.isDir && r?.isDir) await recordAsync(a.path, baselineEntry(l, r));
+              }),
+            gate,
+          );
+        }
+
+        if (work.verifies.length > 0) {
+          await runPool(
+            work.verifies,
+            concurrency,
+            signal,
+            (a) =>
+              guarded(a.path, 'verify', async () => {
+                const same = await this.sameContents(a.path, info);
+                if (same) {
+                  await recordAsync(a.path, baselineEntry(a.local, a.remote));
+                } else {
+                  this.addIssue(
+                    {
+                      id: conflictIssueId(a.path),
+                      kind: 'conflict',
+                      path: a.path,
+                      reason: a.reason,
+                      local: a.local,
+                      remote: a.remote,
+                      detectedAt: Date.now(),
+                    },
+                    cycleIssues,
+                  );
+                }
+              }),
+            gate,
+          );
+        }
+
+        if (work.copies.length > 0) {
+          await runPool(
+            work.copies,
+            concurrency,
+            signal,
+            (a) =>
+              guarded(a.path, a.from === 'local' ? 'upload' : 'download', async () => {
+                const target = otherSide(a.from);
+                if (!(a.from === 'local' && a.expectedTarget === null)) {
+                  const current = await this.statSide(target, a.path);
+                  if (!sameState(current, a.expectedTarget)) {
+                    this.needsResync = true;
+                    return;
+                  }
+                }
+                try {
+                  await this.deps.rclone.copyFile(this.fs(a.from), a.path, this.fs(target), a.path, {
+                    signal,
+                    group,
+                  });
+                } catch (err) {
+                  if (a.from === 'local') await this.notePartialUpload(a.path, a.expectedTarget);
+                  throw err;
+                }
+                const after = await this.statSide(target, a.path);
+                if (!after) throw new Error("The copied file couldn't be found afterwards.");
+                completedBytes += Math.max(0, a.source.size);
+                progress.bytesDone = Math.max(progress.bytesDone, completedBytes);
+                await recordAsync(
+                  a.path,
+                  a.from === 'local' ? baselineEntry(a.source, after) : baselineEntry(after, a.source),
+                );
+              }),
+            gate,
+          );
+        }
+
+        await persistBatch(dirUpserts);
+        if (!signal.aborted) {
+          doneDirs.add(work.dirPath);
+          await saveCheckpoints(this.id, [{ dirPath: work.dirPath, status: 'done', updatedAt: Date.now() }]);
+        }
+      }
+    })();
+
+    try {
+      await Promise.all([producer, consumer]);
+      if (producerError) throw producerError;
+      this.checkCancelled();
+      this.lastScanDurationMs = Date.now() - scanStarted;
+      await clearCheckpoints(this.id);
+      this.replaceIssues(cycleIssues);
+      this.update({ phase: 'idle', message: null, progress: null, checkingDetail: null, lastCheckedAt: Date.now() });
+    } catch (err) {
+      if (err instanceof CancelledError || this.signal.aborted) {
+        this.update({ phase: this.record.paused ? 'paused' : 'idle', progress: null, checkingDetail: null });
+        return;
+      }
+      for (const issue of this.issues.values()) cycleIssues.set(issue.id, issue);
+      this.replaceIssues(cycleIssues);
+      if (err instanceof RcloneError && err.isConnectivity) {
+        this.update({ phase: 'offline', message: err.message, progress: null, checkingDetail: null });
+      } else {
+        this.update({ phase: 'error', message: errorMessage(err), progress: null, checkingDetail: null });
+      }
+    } finally {
+      signal.removeEventListener('abort', onAbortWake);
+      clearInterval(poll);
+      if (publishTimer) clearTimeout(publishTimer);
+      void this.deps.rclone.deleteStats(group).catch(() => {});
     }
   }
 
@@ -501,13 +1213,12 @@ export class SyncFolder {
    */
   private holdBackSettling(local: Listing, remote: Listing, baseline: Baseline): Baseline {
     const now = Date.now();
-    const settling = [...local]
-      .filter(([path, item]) => {
-        if (item.isDir || path === EXCLUSION_FILE_NAME || Math.abs(now - item.mtime) >= SETTLE_TIME) return false;
-        const synced = baseline.get(path);
-        return !synced || !matchesSnapshot(item, synced.isDir, synced.local);
-      })
-      .map(([path]) => path);
+    const settling: string[] = [];
+    for (const [path, item] of local) {
+      if (item.isDir || path === EXCLUSION_FILE_NAME || Math.abs(now - item.mtime) >= SETTLE_TIME) continue;
+      const synced = baseline.get(path);
+      if (!synced || !matchesSnapshot(item, synced.isDir, synced.local)) settling.push(path);
+    }
     if (settling.length === 0) return baseline;
     this.settling.push(...settling);
     const held = new Map(baseline);
@@ -555,11 +1266,11 @@ export class SyncFolder {
       for (const [p, item] of listings[1]) remote.set(p, item);
     }
     this.checkCancelled();
-    const narrowBaseline = this.holdBackSettling(
-      local,
-      remote,
-      new Map([...baseline].filter(([path]) => inScope(path))),
-    );
+    const scopedBaseline: Baseline = new Map();
+    for (const [path, entry] of baseline) {
+      if (inScope(path)) scopedBaseline.set(path, entry);
+    }
+    const narrowBaseline = this.holdBackSettling(local, remote, scopedBaseline);
     const { actions } = planSync({
       local,
       remote,
@@ -612,18 +1323,29 @@ export class SyncFolder {
   ): Promise<void> {
     const signal = this.signal;
     const group = `alto-folder-${this.id}`;
-    const transfers = actions.filter((a) => ['mkdir', 'copy', 'delete', 'verify', 'replace'].includes(a.type));
+    let totalTransfers = 0;
+    let bytesTotal = 0;
+    for (const a of actions) {
+      if (a.type === 'mkdir' || a.type === 'copy' || a.type === 'delete' || a.type === 'verify' || a.type === 'replace') {
+        totalTransfers++;
+        if (a.type === 'copy' && a.source.size > 0) bytesTotal += a.source.size;
+      }
+    }
     const progress: FolderProgress = {
       done: 0,
-      total: transfers.length,
+      total: totalTransfers,
       current: [],
       bytesDone: 0,
-      bytesTotal: transfers.reduce((sum, a) => sum + (a.type === 'copy' && a.source.size > 0 ? a.source.size : 0), 0),
+      bytesTotal,
       speed: 0,
+      etaSeconds: null,
+      startedAt: Date.now(),
     };
     // Once paused or stopped, the folder shows that while the transfers wind down.
     const publish = () => {
-      if (transfers.length > 0 && !signal.aborted) this.update({ phase: 'syncing', progress: { ...progress } });
+      if (totalTransfers > 0 && !signal.aborted) {
+        this.update({ phase: 'syncing', progress: { ...progress }, checkingDetail: null });
+      }
     };
     const begin = (op: TransferOp, path: string) => {
       progress.current = [...progress.current, { op, path }];
@@ -637,26 +1359,51 @@ export class SyncFolder {
     publish();
 
     let completedBytes = 0;
-    const poll = setInterval(() => {
+    const etaEstimator = createEtaEstimator();
+    const pollStats = () => {
       void this.deps.rclone
         .stats(group)
         .then((stats) => {
-          progress.speed = stats.speed;
-          progress.bytesDone = Math.min(stats.bytes, progress.bytesTotal || stats.bytes);
+          const now = Date.now();
+          const bytesDone = Math.max(completedBytes, Math.min(stats.bytes, progress.bytesTotal || stats.bytes));
+          const activeSpeed = (stats.transferring ?? []).reduce(
+            (sum, item) => sum + (item.speed || item.speedAvg || 0),
+            0,
+          );
+          const { speed, etaSeconds } = etaEstimator.update({
+            now,
+            startedAt: progress.startedAt ?? now,
+            bytesDone,
+            bytesTotal: progress.bytesTotal,
+            itemsDone: progress.done,
+            itemsTotal: progress.total,
+            activeSpeed,
+            statsSpeed: stats.speed,
+          });
+          progress.speed = speed;
+          progress.bytesDone = bytesDone;
+          progress.etaSeconds = etaSeconds;
           publish();
         })
         .catch(() => {});
-    }, 1000);
+    };
+    const initialPoll = setTimeout(pollStats, 250);
+    const poll = setInterval(pollStats, 1_000);
 
-    const queue = new PQueue({ concurrency: Math.max(1, this.deps.concurrency) });
+    const concurrency = Math.max(1, this.deps.concurrency);
+    const gate = new AdaptiveGate(concurrency);
     const guarded = async (path: string, op: TransferOp, fn: () => Promise<void>) => {
       if (signal.aborted) return;
       begin(op, path);
       try {
         await fn();
+        gate.onSuccess();
       } catch (err) {
         if (signal.aborted) return;
-        if (isTransient(err)) {
+        if (isRateLimit(err)) {
+          gate.onRateLimit();
+          this.needsResync = true;
+        } else if (isTransient(err)) {
           this.needsResync = true;
         } else {
           pushError(path, errorMessage(err));
@@ -692,12 +1439,26 @@ export class SyncFolder {
       const mkdirs = actions
         .filter((a): a is Extract<PlanAction, { type: 'mkdir' }> => a.type === 'mkdir')
         .sort((a, b) => depth(a.path) - depth(b.path));
+      const mkdirsByDepth = new Map<number, Extract<PlanAction, { type: 'mkdir' }>[]>();
       for (const a of mkdirs) {
-        await guarded(a.path, a.side === 'local' ? 'mkdir-local' : 'mkdir-remote', async () => {
-          await this.deps.rclone.mkdir(this.fs(a.side), a.path, { signal });
-          const [l, r] = await Promise.all([this.statSide('local', a.path), this.statSide('remote', a.path)]);
-          if (l?.isDir && r?.isDir) this.setBaseline(a.path, baselineEntry(l, r));
-        });
+        const d = depth(a.path);
+        const bucket = mkdirsByDepth.get(d);
+        if (bucket) bucket.push(a);
+        else mkdirsByDepth.set(d, [a]);
+      }
+      for (const level of mkdirsByDepth.values()) {
+        await runPool(
+          level,
+          concurrency,
+          signal,
+          (a) =>
+            guarded(a.path, a.side === 'local' ? 'mkdir-local' : 'mkdir-remote', async () => {
+              await this.deps.rclone.mkdir(this.fs(a.side), a.path, { signal });
+              const [l, r] = await Promise.all([this.statSide('local', a.path), this.statSide('remote', a.path)]);
+              if (l?.isDir && r?.isDir) this.setBaseline(a.path, baselineEntry(l, r));
+            }),
+          gate,
+        );
       }
       // File replaced by a folder on the other side: swap before filling it.
       for (const a of actions) {
@@ -718,9 +1479,12 @@ export class SyncFolder {
       this.checkCancelled();
 
       // 3. Same-sized files changed on both sides: compare contents.
-      for (const a of actions) {
-        if (a.type !== 'verify') continue;
-        void queue.add(() =>
+      const verifies = actions.filter((a): a is Extract<PlanAction, { type: 'verify' }> => a.type === 'verify');
+      await runPool(
+        verifies,
+        concurrency,
+        signal,
+        (a) =>
           guarded(a.path, 'verify', async () => {
             const same = await this.sameContents(a.path, info);
             if (same) {
@@ -740,23 +1504,32 @@ export class SyncFolder {
               );
             }
           }),
-        );
-      }
-      await queue.onIdle();
+        gate,
+      );
 
       // 4. File transfers.
-      for (const a of actions) {
-        if (a.type !== 'copy') continue;
-        void queue.add(() =>
+      const copies = interleaveCopies(
+        actions.filter((a): a is Extract<PlanAction, { type: 'copy' }> => a.type === 'copy'),
+      );
+      const skipNewRemoteStat = copies.length >= 100;
+      await runPool(
+        copies,
+        concurrency,
+        signal,
+        (a) =>
           guarded(a.path, a.from === 'local' ? 'upload' : 'download', async () => {
             const target = otherSide(a.from);
             // Re-check the target right before writing: if it changed since we
             // listed it (another client, or the user), don't overwrite it —
             // the next cycle will see both changes and raise a conflict.
-            const current = await this.statSide(target, a.path);
-            if (!sameState(current, a.expectedTarget)) {
-              this.needsResync = true;
-              return;
+            // For large batches of brand-new uploads, skip the extra remote stat
+            // to cut API quota pressure by a third.
+            if (!(skipNewRemoteStat && a.from === 'local' && a.expectedTarget === null)) {
+              const current = await this.statSide(target, a.path);
+              if (!sameState(current, a.expectedTarget)) {
+                this.needsResync = true;
+                return;
+              }
             }
             try {
               await this.deps.rclone.copyFile(this.fs(a.from), a.path, this.fs(target), a.path, {
@@ -776,16 +1549,20 @@ export class SyncFolder {
               a.from === 'local' ? baselineEntry(a.source, after) : baselineEntry(after, a.source),
             );
           }),
-        );
-      }
-      await queue.onIdle();
+        gate,
+      );
       await this.flushBaseline();
       this.checkCancelled();
 
       // 5. File deletions.
-      for (const a of actions) {
-        if (a.type !== 'delete' || a.expected.isDir) continue;
-        void queue.add(() =>
+      const fileDeletes = actions.filter(
+        (a): a is Extract<PlanAction, { type: 'delete' }> => a.type === 'delete' && !a.expected.isDir,
+      );
+      await runPool(
+        fileDeletes,
+        concurrency,
+        signal,
+        (a) =>
           guarded(a.path, a.side === 'local' ? 'delete-local' : 'delete-remote', async () => {
             const current = await this.statSide(a.side, a.path);
             if (current === null) {
@@ -800,9 +1577,8 @@ export class SyncFolder {
             await this.deleteFile(a.side, a.path);
             this.setBaseline(a.path, null);
           }),
-        );
-      }
-      await queue.onIdle();
+        gate,
+      );
       await this.flushBaseline();
       this.checkCancelled();
 
@@ -855,7 +1631,6 @@ export class SyncFolder {
       await this.flushBaseline();
     } finally {
       clearInterval(poll);
-      queue.clear();
       void this.deps.rclone.deleteStats(group).catch(() => {});
     }
   }
@@ -1065,4 +1840,116 @@ export class SyncFolder {
     await this.lock.catch(() => {});
     await this.deps.storage.deleteBaseline(this.id);
   }
+}
+
+const LARGE_FILE_BYTES = 1_048_576; // 1 MiB
+const SMALL_PER_LARGE = 3;
+
+/**
+ * Mix large (>= 1 MiB) and small (< 1 MiB) file transfers so workers don't
+ * get stuck on tens of thousands of tiny files while bandwidth sits idle.
+ * O(N) with no sorting overhead on 2M+ item lists.
+ */
+export function interleaveCopies<T extends { source: { size: number } }>(copies: readonly T[]): T[] {
+  const large: T[] = [];
+  const small: T[] = [];
+  for (const c of copies) {
+    if (c.source.size >= LARGE_FILE_BYTES) large.push(c);
+    else small.push(c);
+  }
+  if (large.length === 0 || small.length === 0) return copies as T[];
+  const out: T[] = [];
+  let li = 0;
+  let si = 0;
+  while (li < large.length || si < small.length) {
+    if (li < large.length) out.push(large[li++]!);
+    for (let k = 0; k < SMALL_PER_LARGE && si < small.length; k++) {
+      out.push(small[si++]!);
+    }
+  }
+  return out;
+}
+
+/**
+ * Two-factor ETA estimator combining learned network bandwidth (for bytes) and
+ * per-file API/request overhead (for item count), so tiny-file batches do not
+ * extrapolate to absurdly long times for remaining GBs and large files do not
+ * hide remaining item overhead.
+ */
+export function createEtaEstimator() {
+  const samples: Array<{ at: number; bytes: number; done: number }> = [];
+  let bandwidthEma: number | null = null;
+  let smoothedEta: number | null = null;
+  let lastBytes = 0;
+  let lastAt = 0;
+
+  return {
+    update(input: {
+      now: number;
+      startedAt: number;
+      bytesDone: number;
+      bytesTotal: number;
+      itemsDone: number;
+      itemsTotal: number;
+      activeSpeed: number;
+      statsSpeed: number;
+    }): { speed: number; etaSeconds: number | null } {
+      const { now, startedAt, bytesDone, bytesTotal, itemsDone, itemsTotal, activeSpeed, statsSpeed } = input;
+      samples.push({ at: now, bytes: bytesDone, done: itemsDone });
+      while (samples.length > 1 && now - samples[0]!.at > 60_000) samples.shift();
+
+      const first = samples[0]!;
+      const elapsed = (now - first.at) / 1000;
+      const windowBytes = Math.max(0, bytesDone - first.bytes);
+      const windowItems = Math.max(0, itemsDone - first.done);
+      const windowBytesPerSec = elapsed >= 3 ? windowBytes / elapsed : 0;
+      const windowItemsPerSec = elapsed >= 3 ? windowItems / elapsed : 0;
+
+      const speed = activeSpeed > 0 ? activeSpeed : statsSpeed > 0 ? statsSpeed : windowBytesPerSec;
+
+      const dt = lastAt > 0 ? (now - lastAt) / 1000 : 0;
+      const deltaBytes = dt > 0 ? Math.max(0, bytesDone - lastBytes) : 0;
+      const tickRate = dt >= 0.5 ? deltaBytes / dt : 0;
+      lastBytes = bytesDone;
+      lastAt = now;
+
+      if (activeSpeed >= 256 * 1024 || tickRate >= 512 * 1024) {
+        const bwSample = Math.max(activeSpeed, tickRate);
+        bandwidthEma = bandwidthEma === null ? bwSample : bandwidthEma * 0.85 + bwSample * 0.15;
+      }
+
+      const sessionElapsed = (now - startedAt) / 1000;
+      const sessionBytesPerSec = sessionElapsed >= 5 && bytesDone > 0 ? bytesDone / sessionElapsed : 0;
+      const effectiveBandwidth = bandwidthEma ?? (sessionBytesPerSec || windowBytesPerSec || speed);
+
+      const sessionSecPerFile =
+        sessionElapsed >= 10 && itemsDone >= 5
+          ? Math.max(0, sessionElapsed - (effectiveBandwidth > 0 ? bytesDone / effectiveBandwidth : 0)) / itemsDone
+          : 0;
+      const windowSecPerFile =
+        elapsed >= 10 && windowItems >= 3
+          ? Math.max(0, elapsed - (effectiveBandwidth > 0 ? windowBytes / effectiveBandwidth : 0)) / windowItems
+          : 0;
+      const secPerFile =
+        sessionSecPerFile > 0 && windowSecPerFile > 0
+          ? sessionSecPerFile * 0.7 + windowSecPerFile * 0.3
+          : sessionSecPerFile || windowSecPerFile;
+
+      const remainingBytes = Math.max(0, bytesTotal - bytesDone);
+      const remainingItems = Math.max(0, itemsTotal - itemsDone);
+      const bytesEta = remainingBytes > 0 && effectiveBandwidth > 0 ? remainingBytes / effectiveBandwidth : 0;
+      const filesEta = remainingItems > 0 && secPerFile > 0 ? remainingItems * secPerFile : 0;
+      let rawEta = bytesEta + filesEta;
+
+      if (rawEta <= 0 && remainingItems > 0 && windowItemsPerSec > 0) {
+        rawEta = remainingItems / windowItemsPerSec;
+      }
+
+      if (rawEta >= 1 && Number.isFinite(rawEta)) {
+        smoothedEta = smoothedEta === null ? rawEta : smoothedEta * 0.9 + rawEta * 0.1;
+        return { speed, etaSeconds: Math.round(smoothedEta) };
+      }
+      return { speed, etaSeconds: null };
+    },
+  };
 }

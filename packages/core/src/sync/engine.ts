@@ -241,7 +241,8 @@ export class SyncEngine {
         this.schedule(s, SETTLE_TIME, 'local');
       } else {
         s.reruns = 0;
-        this.schedule(s, this.opts.pollInterval, 'poll');
+        const nextPoll = Math.min(10 * 60_000, Math.max(this.opts.pollInterval, s.folder.lastScanDurationMs * 4));
+        this.schedule(s, nextPoll, 'poll');
       }
     });
   }

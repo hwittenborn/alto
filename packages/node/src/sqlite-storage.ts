@@ -2,7 +2,16 @@ import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Kysely, SqliteDialect, sql } from 'kysely';
 import { Migrator } from 'kysely/migration';
-import { type AltoConfig, type AltoStorage, type Baseline, type BaselineChanges, isProviderId } from '@alto/core';
+import {
+  type AltoConfig,
+  type AltoStorage,
+  type Baseline,
+  type BaselineChanges,
+  type FolderStatsCache,
+  isProviderId,
+  type SyncCheckpoint,
+  type SyncCheckpointStatus,
+} from '@alto/core';
 import { migrationProvider } from './sqlite/migrations/index.ts';
 import { nodeSqliteDatabase } from './sqlite/node-sqlite.ts';
 import type { Database } from './sqlite/schema.ts';
@@ -145,7 +154,7 @@ export class SqliteStorage implements AltoStorage {
     const db = await this.db();
     const rows = await db
       .selectFrom('baseline')
-      .select(['path', 'is_dir', 'local_size', 'local_mtime', 'remote_size', 'remote_mtime'])
+      .select(['path', 'is_dir', 'local_size', 'local_mtime', 'remote_size', 'remote_mtime', 'remote_id'])
       .where('folder_id', '=', folderId)
       .execute();
     const baseline: Baseline = new Map();
@@ -154,6 +163,38 @@ export class SqliteStorage implements AltoStorage {
         isDir: r.is_dir === 1,
         local: { size: r.local_size, mtime: r.local_mtime },
         remote: { size: r.remote_size, mtime: r.remote_mtime },
+        ...(r.remote_id ? { remoteId: r.remote_id } : {}),
+      });
+    }
+    return baseline;
+  }
+
+  async loadBaselineDir(folderId: string, dirPath: string): Promise<Baseline> {
+    const db = await this.db();
+    let query = db
+      .selectFrom('baseline')
+      .select(['path', 'is_dir', 'local_size', 'local_mtime', 'remote_size', 'remote_mtime', 'remote_id'])
+      .where('folder_id', '=', folderId);
+
+    if (dirPath === '') {
+      query = query.where(sql<boolean>`instr(path, '/') = 0`);
+    } else {
+      const prefix = `${dirPath}/`;
+      const upper = `${dirPath}0`;
+      query = query
+        .where('path', '>=', prefix)
+        .where('path', '<', upper)
+        .where(sql<boolean>`instr(substr(path, ${prefix.length + 1}), '/') = 0`);
+    }
+
+    const rows = await query.execute();
+    const baseline: Baseline = new Map();
+    for (const r of rows) {
+      baseline.set(r.path, {
+        isDir: r.is_dir === 1,
+        local: { size: r.local_size, mtime: r.local_mtime },
+        remote: { size: r.remote_size, mtime: r.remote_mtime },
+        ...(r.remote_id ? { remoteId: r.remote_id } : {}),
       });
     }
     return baseline;
@@ -170,6 +211,7 @@ export class SqliteStorage implements AltoStorage {
       local_mtime: e.local.mtime,
       remote_size: e.remote.size,
       remote_mtime: e.remote.mtime,
+      remote_id: e.remoteId ?? null,
     }));
     await db.transaction().execute(async (trx) => {
       for (let i = 0; i < deletes.length; i += CHUNK) {
@@ -190,6 +232,7 @@ export class SqliteStorage implements AltoStorage {
               local_mtime: eb.ref('excluded.local_mtime'),
               remote_size: eb.ref('excluded.remote_size'),
               remote_mtime: eb.ref('excluded.remote_mtime'),
+              remote_id: eb.ref('excluded.remote_id'),
             })),
           )
           .execute();
@@ -200,5 +243,103 @@ export class SqliteStorage implements AltoStorage {
   async deleteBaseline(folderId: string): Promise<void> {
     const db = await this.db();
     await db.deleteFrom('baseline').where('folder_id', '=', folderId).execute();
+    await db.deleteFrom('sync_checkpoints').where('folder_id', '=', folderId).execute();
+    await db.deleteFrom('folder_stats_cache').where('folder_id', '=', folderId).execute();
+  }
+
+  async loadCheckpoints(folderId: string): Promise<SyncCheckpoint[]> {
+    const db = await this.db();
+    const rows = await db
+      .selectFrom('sync_checkpoints')
+      .select(['dir_path', 'status', 'updated_at'])
+      .where('folder_id', '=', folderId)
+      .execute();
+    return rows.map((r) => ({
+      dirPath: r.dir_path,
+      status: r.status === 'done' ? ('done' as SyncCheckpointStatus) : ('pending' as SyncCheckpointStatus),
+      updatedAt: r.updated_at,
+    }));
+  }
+
+  async saveCheckpoints(folderId: string, checkpoints: readonly SyncCheckpoint[]): Promise<void> {
+    if (checkpoints.length === 0) return;
+    const db = await this.db();
+    const rows = checkpoints.map((cp) => ({
+      folder_id: folderId,
+      dir_path: cp.dirPath,
+      status: cp.status,
+      updated_at: cp.updatedAt,
+    }));
+    await db.transaction().execute(async (trx) => {
+      for (let i = 0; i < rows.length; i += CHUNK) {
+        await trx
+          .insertInto('sync_checkpoints')
+          .values(rows.slice(i, i + CHUNK))
+          .onConflict((oc) =>
+            oc.columns(['folder_id', 'dir_path']).doUpdateSet((eb) => ({
+              status: eb.ref('excluded.status'),
+              updated_at: eb.ref('excluded.updated_at'),
+            })),
+          )
+          .execute();
+      }
+    });
+  }
+
+  async clearCheckpoints(folderId: string): Promise<void> {
+    const db = await this.db();
+    await db.deleteFrom('sync_checkpoints').where('folder_id', '=', folderId).execute();
+  }
+
+  async countBaselineFiles(folderId: string): Promise<{ files: number; bytes: number }> {
+    const db = await this.db();
+    const row = await db
+      .selectFrom('baseline')
+      .select([
+        sql<number>`count(*)`.as('files'),
+        sql<number>`coalesce(sum(case when local_size > 0 then local_size else 0 end), 0)`.as('bytes'),
+      ])
+      .where('folder_id', '=', folderId)
+      .where('is_dir', '=', 0)
+      .executeTakeFirst();
+    return {
+      files: Number(row?.files ?? 0),
+      bytes: Number(row?.bytes ?? 0),
+    };
+  }
+
+  async loadFolderStats(folderId: string): Promise<FolderStatsCache | null> {
+    const db = await this.db();
+    const row = await db
+      .selectFrom('folder_stats_cache')
+      .select(['local_files', 'local_bytes', 'updated_at'])
+      .where('folder_id', '=', folderId)
+      .executeTakeFirst();
+    if (!row) return null;
+    return {
+      localFiles: Number(row.local_files),
+      localBytes: Number(row.local_bytes),
+      updatedAt: Number(row.updated_at),
+    };
+  }
+
+  async saveFolderStats(folderId: string, stats: FolderStatsCache): Promise<void> {
+    const db = await this.db();
+    await db
+      .insertInto('folder_stats_cache')
+      .values({
+        folder_id: folderId,
+        local_files: stats.localFiles,
+        local_bytes: stats.localBytes,
+        updated_at: stats.updatedAt,
+      })
+      .onConflict((oc) =>
+        oc.column('folder_id').doUpdateSet((eb) => ({
+          local_files: eb.ref('excluded.local_files'),
+          local_bytes: eb.ref('excluded.local_bytes'),
+          updated_at: eb.ref('excluded.updated_at'),
+        })),
+      )
+      .execute();
   }
 }

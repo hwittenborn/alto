@@ -69,9 +69,14 @@ export function isWithin(path: string, ancestor: string): boolean {
   return path === ancestor || path.startsWith(`${ancestor}/`);
 }
 
-/** Depth of a relative path (`a` → 1, `a/b` → 2). */
+/** Depth of a relative path (`a` → 1, `a/b` → 2) without allocating split arrays. */
 export function depth(path: string): number {
-  return path === '' ? 0 : path.split('/').length;
+  if (path === '') return 0;
+  let count = 1;
+  for (let i = 0; i < path.length; i++) {
+    if (path.charCodeAt(i) === 47) count++;
+  }
+  return count;
 }
 
 /** Replace the user's home directory prefix with `~` for display. */
