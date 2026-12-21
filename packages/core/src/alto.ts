@@ -342,7 +342,7 @@ export class Alto implements AltoClient {
 
     const cfg = buildRemoteConfig(input.provider, values);
     let finished = false;
-    const job = this.runRemoteConfig(name, cfg, abort.signal).finally(() => {
+    const job = this.runRemoteConfig(name, cfg, provider.configQuestions ?? [], abort.signal).finally(() => {
       finished = true;
     });
     job.catch(() => {});
@@ -387,9 +387,15 @@ export class Alto implements AltoClient {
    * Create a remote by answering rclone's config questions one at a time.
    * Left to answer them itself, rclone takes every default, and a step that
    * fails sends it back to an earlier question whose defaults lead to the
-   * same failure, forever (#315). Here a failure ends the login instead.
+   * same failure, forever (#315). Here a failure ends the login instead, as
+   * does a question that isn't in `expected` or is asked again.
    */
-  private async runRemoteConfig(name: string, cfg: RcloneRemoteConfig, signal: AbortSignal): Promise<void> {
+  private async runRemoteConfig(
+    name: string,
+    cfg: RcloneRemoteConfig,
+    expected: readonly string[],
+    signal: AbortSignal,
+  ): Promise<void> {
     // The answers given up front ("config_*") aren't stored, so every step needs them.
     const choices = Object.fromEntries(Object.entries(cfg.parameters).filter(([k]) => k.startsWith('config_')));
     let out = (await this.rclone.createRemoteAsync(
@@ -399,9 +405,14 @@ export class Alto implements AltoClient {
       { obscure: cfg.obscure, nonInteractive: true },
       { signal },
     )) as RcloneConfigOut | null;
-    for (let step = 0; out?.State; step++) {
+    const asked = new Set<string>();
+    while (out) {
       if (out.Error) throw new Error(out.Error);
-      if (step === 20) throw new Error('rclone kept asking questions');
+      if (!out.State) break;
+      const question = out.Option?.Name ?? out.State;
+      if (!expected.includes(question)) throw new Error(`rclone asked an unexpected question: ${question}`);
+      if (asked.has(question)) throw new Error(`rclone asked ${question} again`);
+      asked.add(question);
       const opt = { nonInteractive: true, continue: true, state: out.State, result: answerConfigQuestion(out.Option) };
       out = (await this.rclone.updateRemoteAsync(name, choices, opt, { signal })) as RcloneConfigOut | null;
     }

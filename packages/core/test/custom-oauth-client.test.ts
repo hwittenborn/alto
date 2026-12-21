@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerConfigQuestion, buildRemoteConfig, getProvider } from '../src/providers.ts';
+import { answerConfigQuestion, buildRemoteConfig, getProvider, PROVIDERS } from '../src/providers.ts';
 import { validateLoginForm } from '../src/validation.ts';
 
 describe('custom OAuth clients', () => {
@@ -58,5 +58,13 @@ describe("answering rclone's config questions", () => {
   it('keeps the default when every drive is a b! one (OneDrive for Business)', () => {
     const Examples = [{ Value: 'b!business', Help: 'OneDrive (business)' }];
     expect(answerConfigQuestion({ Name: 'config_driveid', Default: 'b!business', Examples })).toBe('b!business');
+  });
+});
+
+describe('browser logins', () => {
+  it("list the questions rclone's config asks", () => {
+    for (const provider of PROVIDERS.filter((p) => p.auth === 'oauth')) {
+      expect(provider.configQuestions, provider.id).toContain('config_is_local');
+    }
   });
 });
