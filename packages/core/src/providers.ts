@@ -54,6 +54,14 @@ export interface ProviderDefinition {
   fallbackIcon: string;
   oauth?: ProviderOAuth;
   /**
+   * The questions rclone's config asks during a browser login, with the
+   * rclone release Alto pins (`RCLONE_VERSION`). Alto answers each one once,
+   * so any other question, or one asked again, ends the login with an error
+   * instead of looping. Questions answered up front by `config_*` parameters
+   * never reach Alto.
+   */
+  configQuestions?: readonly string[];
+  /**
    * The heading of the form's Advanced options, when it isn't about a custom
    * OAuth client (which `oauth` providers get by default).
    */
@@ -147,6 +155,7 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     label: 'Google Drive',
     rcloneType: 'drive',
     auth: 'oauth',
+    configQuestions: ['config_is_local', 'config_change_team_drive'],
     fields: oauthClientFields,
     color: 'FFFFFF',
     iconSlug: 'google-drive',
@@ -158,6 +167,7 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     label: 'Dropbox',
     rcloneType: 'dropbox',
     auth: 'oauth',
+    configQuestions: ['config_is_local'],
     fields: oauthClientFields,
     color: '0061FF',
     iconSlug: 'dropbox-light',
@@ -169,6 +179,7 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     label: 'OneDrive',
     rcloneType: 'onedrive',
     auth: 'oauth',
+    configQuestions: ['config_is_local', 'config_type', 'config_driveid', 'config_drive_ok'],
     fields: oauthClientFields,
     color: 'FFFFFF',
     iconSlug: 'microsoft-onedrive',
@@ -212,6 +223,7 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     // Signs in with the browser, unless a personal login token is given (see
     // `signsInWithBrowser`).
     auth: 'oauth',
+    configQuestions: ['config_is_local'],
     fields: [
       {
         id: 'service',
