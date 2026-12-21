@@ -57,4 +57,7 @@ export const host = {
   quit: () => window.electronAPI.send('app:quit'),
   info: () => window.electronAPI.invoke('app:get-info'),
   setAutostart: (enabled: boolean) => window.electronAPI.invoke('app:set-autostart', enabled),
+  waitForGoogleClientFile: () => window.electronAPI.invoke('google:wait-client-file'),
+  stopWaitingForGoogleClientFile: () => window.electronAPI.send('google:stop-waiting'),
+  chooseGoogleClientFile: () => window.electronAPI.invoke('google:choose-client-file'),
 };

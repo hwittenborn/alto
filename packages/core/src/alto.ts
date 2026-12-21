@@ -2,6 +2,12 @@ import { nanoid } from 'nanoid/non-secure';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { overallStatus } from './describe.ts';
 import { EXCLUSION_FILE_NAME, parseExclusionFile, serializeExclusionFile } from './exclusions.ts';
+import {
+  GOOGLE_PROJECT_HEADER,
+  googleProjectError,
+  parseGoogleClientFile,
+  usesSharedGoogleClient,
+} from './google-project.ts';
 
 import { baseName, formatLocalPath, isWithin, joinPath, normalizeLocalPath, normalizeRemotePath } from './paths.ts';
 import type { Platform } from './platform.ts';
@@ -27,7 +33,7 @@ import {
   type LoginView,
   type RemoteView,
 } from './state.ts';
-import { type AltoConfig, type AltoStorage, emptyConfig, type FolderRecord } from './storage.ts';
+import { type AltoConfig, type AltoStorage, emptyConfig, type FolderRecord, type RemoteRecord } from './storage.ts';
 import { SyncEngine } from './sync/engine.ts';
 import type { ConflictChoice, ConflictResolution } from './sync/folder.ts';
 import type { ItemState, Side } from './sync/types.ts';
@@ -62,6 +68,8 @@ const fail = (
   if (extra.detail !== undefined) error.detail = extra.detail;
   return { ok: false, error };
 };
+
+const GOOGLE_PROJECT_MESSAGE = 'Google Drive needs a one-time setup before this folder can sync.';
 
 const TLS_MESSAGE =
   'Unable to set up a secure connection to the server. Check that its certificate is valid and try again.';
@@ -152,7 +160,10 @@ export class Alto implements AltoClient {
       const version = await this.rclone.version();
       this.config = await this.storage.loadConfig();
       await this.refreshRemotes();
-      for (const folder of this.config.folders) this.engine.add({ ...folder });
+      for (const remote of this.config.remotes) this.applyRemoteHeaders(remote);
+      for (const folder of this.config.folders) {
+        if (!this.needsGoogleProject(folder.remote)) this.engine.add({ ...folder });
+      }
       this.setState({ ready: true, rcloneVersion: version.version, error: null });
       if (this.autoSync) this.engine.start();
       this.notify();
@@ -199,6 +210,7 @@ export class Alto implements AltoClient {
         provider: r.provider,
         account: describeAccount(cfg),
         usage: this.usage.get(r.name) ?? null,
+        needsGoogleProject: this.needsGoogleProject(r.name),
       };
     });
     const folders: FolderView[] = this.config.folders.map((f) => {
@@ -207,7 +219,9 @@ export class Alto implements AltoClient {
         ...f,
         runtime: folder?.runtime ?? {
           phase: 'error',
-          message: `The remote '${f.remote}' is missing from rclone's configuration.`,
+          message: this.needsGoogleProject(f.remote)
+            ? GOOGLE_PROJECT_MESSAGE
+            : `The remote '${f.remote}' is missing from rclone's configuration.`,
           lastCheckedAt: null,
           progress: null,
           issues: [],
@@ -250,6 +264,22 @@ export class Alto implements AltoClient {
     if (changed) await this.saveConfig();
   }
 
+  /** Whether a remote is a Google Drive account still waiting for a project of the user's own. */
+  private needsGoogleProject(name: string): boolean {
+    const record = this.config.remotes.find((r) => r.name === name);
+    return (
+      record?.provider === 'gdrive' &&
+      !record.googleProject &&
+      usesSharedGoogleClient(this.remoteConfigs.get(name) ?? {})
+    );
+  }
+
+  /** Tell rclone which project a Google Drive remote's requests count against. */
+  private applyRemoteHeaders(record: RemoteRecord): void {
+    const project = record.provider === 'gdrive' ? record.googleProject : undefined;
+    this.rclone.setRemoteHeaders(record.name, project ? { [GOOGLE_PROJECT_HEADER]: project } : null);
+  }
+
   private existingRemoteNames(): string[] {
     return [...this.remoteConfigs.keys()];
   }
@@ -262,7 +292,10 @@ export class Alto implements AltoClient {
     await this.rclone.clearFsCache().catch(() => {});
     await this.refreshRemotes();
     const record = this.config.remotes.find((r) => r.name === name);
-    if (record) record.provider = provider;
+    if (record) {
+      record.provider = provider;
+      this.applyRemoteHeaders(record);
+    }
     await this.saveConfig();
     this.notify();
     void this.refreshRemoteUsage(name);
@@ -399,6 +432,7 @@ export class Alto implements AltoClient {
     await this.saveConfig();
     await this.rclone.deleteRemote(name).catch((err) => this.log('warn', 'config/delete failed', err));
     await this.rclone.clearFsCache().catch(() => {});
+    this.rclone.setRemoteHeaders(name, null);
     this.engine.forgetRemoteInfo(name);
     this.remoteConfigs.delete(name);
     this.usage.delete(name);
@@ -406,6 +440,7 @@ export class Alto implements AltoClient {
   }
 
   async refreshRemoteUsage(name: string): Promise<void> {
+    if (this.needsGoogleProject(name)) return;
     try {
       const about = await this.rclone.about(`${name}:`);
       this.usage.set(name, { used: about.used, total: about.total, free: about.free });
@@ -442,6 +477,46 @@ export class Alto implements AltoClient {
     return { ok: true, value: { path: folder } };
   }
 
+  async setGoogleProject(remote: string, clientFile: string): Promise<ActionResult<{ project: string }>> {
+    const record = this.config.remotes.find((r) => r.name === remote);
+    if (!record || record.provider !== 'gdrive')
+      return fail('unknown-remote', `'${remote}' isn't a Google Drive account.`);
+    const project = parseGoogleClientFile(clientFile);
+    if (!project) {
+      return fail('invalid', 'That isn’t the file Google’s setup downloads', {
+        body: 'Choose the file that starts with “client_secret_”, which Google downloads when you click Download JSON.',
+      });
+    }
+
+    // Try the project before keeping it: Google turns it down when Drive is
+    // off in it, or when it isn't the account's own.
+    const previous = record.googleProject;
+    const tryProject = async (p: string | undefined) => {
+      this.applyRemoteHeaders({ ...record, googleProject: p });
+      await this.rclone.clearFsCache().catch(() => {});
+      this.engine.forgetRemoteInfo(remote);
+    };
+    await tryProject(project);
+    let about;
+    try {
+      about = await this.rclone.about(`${remote}:`);
+    } catch (err) {
+      await tryProject(previous);
+      const detail = err instanceof Error ? err.message : String(err);
+      const body = googleProjectError(detail) ?? 'Check your internet connection and try again.';
+      return fail('google-project', 'Unable to use that Google Cloud project', { body, detail });
+    }
+
+    record.googleProject = project;
+    await this.saveConfig();
+    this.usage.set(remote, { used: about.used, total: about.total, free: about.free });
+    for (const folder of this.config.folders) {
+      if (folder.remote === remote) this.engine.add({ ...folder });
+    }
+    this.notify();
+    return { ok: true, value: { project } };
+  }
+
   // --- folders ---------------------------------------------------------------
 
   async addFolder(input: AddFolderInput): Promise<ActionResult<{ id: string }>> {
@@ -458,6 +533,9 @@ export class Alto implements AltoClient {
 
     if (!this.remoteConfigs.has(remote)) {
       return fail('unknown-remote', `The remote '${remote}' is missing from rclone's configuration.`);
+    }
+    if (this.needsGoogleProject(remote)) {
+      return fail('google-project', 'Google Drive needs a one-time setup first');
     }
     const stat = await fs.stat(localPath);
     if (!stat) return fail('local-missing', "The local folder doesn't exist");

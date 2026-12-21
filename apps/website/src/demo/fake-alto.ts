@@ -240,6 +240,7 @@ export class FakeAlto {
       provider,
       account: info.account,
       usage: { used: info.used, total: info.total, free: info.total - info.used },
+      needsGoogleProject: false,
     };
     // In the order they're added, so each new one lands at the bottom of the sidebar.
     this.state.remotes.push(remote);

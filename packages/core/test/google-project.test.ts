@@ -1,0 +1,208 @@
+import { describe, expect, it } from 'vitest';
+import { Alto } from '../src/alto.ts';
+import {
+  GOOGLE_PROJECT_HEADER,
+  googleProjectError,
+  parseGoogleClientFile,
+  usesSharedGoogleClient,
+} from '../src/google-project.ts';
+import type { Platform } from '../src/platform.ts';
+import { getProvider } from '../src/providers.ts';
+import { RcloneClient } from '../src/rclone/client.ts';
+import { MemoryStorage } from '../src/storage.ts';
+
+const ALTO_CLIENT = getProvider('gdrive').oauth!.clientId;
+
+/** A client file as the Google Cloud console downloads it. */
+const clientFile = (projectId: string, kind = 'installed') =>
+  JSON.stringify({
+    [kind]: {
+      client_id: '829964260656-abc.apps.googleusercontent.com',
+      project_id: projectId,
+      auth_uri: 'https://accounts.google.com/o/oauth2/auth',
+      client_secret: 'GOCSPX-secret',
+      redirect_uris: ['http://localhost'],
+    },
+  });
+
+// What rclone reports for Google's refusals.
+const SERVICE_DISABLED =
+  'googleapi: Error 403: Google Drive API has not been used in project 829964260656 before or it is disabled. ' +
+  'Enable it by visiting https://console.developers.google.com/apis/api/drive.googleapis.com/overview?project=829964260656 then retry., accessNotConfigured';
+const USER_PROJECT_DENIED =
+  'googleapi: Error 403: Caller does not have required permission to use project someone-else-1. Grant the caller ' +
+  'the roles/serviceusage.serviceUsageConsumer role, or a custom role with the serviceusage.services.use permission., forbidden';
+
+interface Call {
+  method: string;
+  params: Record<string, unknown>;
+}
+
+/** An rclone rc server that answers from `handlers`, recording each call. */
+function fakeRclone(handlers: Record<string, (params: Record<string, unknown>) => unknown>) {
+  const calls: Call[] = [];
+  const client = new RcloneClient({
+    url: 'http://rclone.test/',
+    fetch: (async (url: string, init: RequestInit) => {
+      const method = url.replace('http://rclone.test/', '');
+      const params = JSON.parse(String(init.body)) as Record<string, unknown>;
+      calls.push({ method, params });
+      try {
+        const body = handlers[method]?.(params) ?? {};
+        return new Response(JSON.stringify(body), { status: 200 });
+      } catch (err) {
+        return new Response(JSON.stringify({ error: (err as Error).message }), { status: 500 });
+      }
+    }) as typeof fetch,
+  });
+  return { client, calls };
+}
+
+const headersOf = (call: Call | undefined) =>
+  (call?.params._config as { Headers?: { Key: string; Value: string }[] } | undefined)?.Headers ?? [];
+
+const platform: Platform = {
+  hostName: 'host',
+  openAuthUrl: () => {},
+  localFs: {
+    homeDir: '/home/me',
+    stat: async () => ({ isDir: true }),
+    readTextFile: async () => null,
+    writeTextFile: async () => {},
+  },
+};
+
+describe('Google Cloud project files', () => {
+  it('reads the project from the file the console downloads', () => {
+    expect(parseGoogleClientFile(clientFile('superb-avatar-518407-k2'))).toBe('superb-avatar-518407-k2');
+    expect(parseGoogleClientFile(clientFile('alto-123456', 'web'))).toBe('alto-123456');
+  });
+
+  it('turns down anything else', () => {
+    expect(parseGoogleClientFile('not json')).toBeNull();
+    expect(parseGoogleClientFile('{}')).toBeNull();
+    expect(parseGoogleClientFile('null')).toBeNull();
+    expect(parseGoogleClientFile(clientFile('Not A Project'))).toBeNull();
+    expect(parseGoogleClientFile(clientFile('x'))).toBeNull();
+  });
+
+  it("explains Google's refusals", () => {
+    expect(googleProjectError(SERVICE_DISABLED)).toMatch(/isn’t turned on/);
+    expect(googleProjectError(USER_PROJECT_DENIED)).toMatch(/different Google account/);
+    expect(googleProjectError('dial tcp: no such host')).toBeNull();
+  });
+
+  it("only needs a project for Alto's (or rclone's) own client", () => {
+    expect(usesSharedGoogleClient({ type: 'drive', client_id: ALTO_CLIENT })).toBe(true);
+    expect(usesSharedGoogleClient({ type: 'drive' })).toBe(true);
+    expect(usesSharedGoogleClient({ type: 'drive', client_id: 'mine.apps.googleusercontent.com' })).toBe(false);
+  });
+});
+
+describe('RcloneClient remote headers', () => {
+  it('sends a remote’s headers with every call that names it', async () => {
+    const { client, calls } = fakeRclone({ 'operations/list': () => ({ list: [] }) });
+    client.setRemoteHeaders('Drive', { [GOOGLE_PROJECT_HEADER]: 'alto-123456' });
+    const header = [{ Key: GOOGLE_PROJECT_HEADER, Value: 'alto-123456' }];
+
+    await client.list('Drive:', 'Documents');
+    await client.copyFile('/home/me/Documents', 'a.txt', 'Drive:Documents', 'a.txt');
+    await client.list('Other:', '');
+    await client.list('/home/me', '');
+    await client.list(':drive:', '');
+    expect(calls.map(headersOf)).toEqual([header, header, [], [], []]);
+
+    client.setRemoteHeaders('Drive', null);
+    await client.list('Drive:', '');
+    expect(headersOf(calls.at(-1))).toEqual([]);
+  });
+});
+
+describe('Google Drive accounts', () => {
+  async function setup(remote: Record<string, string>, about: () => unknown = () => ({ total: 100, used: 10 })) {
+    const storage = new MemoryStorage();
+    await storage.saveConfig({
+      remotes: [{ name: 'Drive', provider: 'gdrive', addedAt: 1 }],
+      folders: [{ id: 'docs', remote: 'Drive', localPath: '/home/me/Documents', remotePath: 'Documents', addedAt: 2 }],
+    });
+    const rclone = fakeRclone({
+      'core/version': () => ({ version: 'v1.75.2' }),
+      'config/dump': () => ({ Drive: remote }),
+      'operations/about': about,
+      'operations/stat': () => ({ item: { IsDir: true } }),
+    });
+    const alto = new Alto({ rclone: rclone.client, storage, platform, autoSync: false });
+    await alto.start();
+    return { alto, storage, ...rclone };
+  }
+
+  it("don't sync until they have a project of the user's own", async () => {
+    const { alto, calls } = await setup({ type: 'drive', client_id: ALTO_CLIENT });
+    const state = alto.store.getState();
+    expect(state.remotes[0]!.needsGoogleProject).toBe(true);
+    expect(state.folders[0]!.runtime).toMatchObject({
+      phase: 'error',
+      message: expect.stringMatching(/one-time setup/),
+    });
+    expect(alto.engine.get('docs')).toBeUndefined();
+    expect(calls.some((c) => c.method === 'operations/about')).toBe(false);
+
+    const added = await alto.addFolder({ remote: 'Drive', localPath: '/home/me/Music', remotePath: 'Music' });
+    expect(added).toMatchObject({ ok: false, error: { code: 'google-project' } });
+    await alto.stop();
+  });
+
+  it('use the project once Google accepts it, from then on', async () => {
+    const { alto, storage, calls } = await setup({ type: 'drive', client_id: ALTO_CLIENT });
+    const result = await alto.setGoogleProject('Drive', clientFile('superb-avatar-518407-k2'));
+    expect(result).toEqual({ ok: true, value: { project: 'superb-avatar-518407-k2' } });
+
+    const header = [{ Key: GOOGLE_PROJECT_HEADER, Value: 'superb-avatar-518407-k2' }];
+    expect(headersOf(calls.findLast((c) => c.method === 'operations/about'))).toEqual(header);
+    expect((await storage.loadConfig()).remotes[0]!.googleProject).toBe('superb-avatar-518407-k2');
+    expect(alto.store.getState().remotes[0]).toMatchObject({ needsGoogleProject: false, usage: { total: 100 } });
+    expect(alto.engine.get('docs')).toBeDefined();
+
+    await alto.listRemoteFolders('Drive', '');
+    expect(headersOf(calls.at(-1))).toEqual(header);
+    await alto.stop();
+
+    // After a restart too.
+    const again = fakeRclone({
+      'core/version': () => ({ version: 'v1.75.2' }),
+      'config/dump': () => ({ Drive: { type: 'drive', client_id: ALTO_CLIENT } }),
+      'operations/about': () => ({}),
+    });
+    const restarted = new Alto({ rclone: again.client, storage, platform, autoSync: false });
+    await restarted.start();
+    expect(restarted.store.getState().remotes[0]!.needsGoogleProject).toBe(false);
+    await restarted.listRemoteFolders('Drive', '');
+    expect(headersOf(again.calls.at(-1))).toEqual(header);
+    await restarted.stop();
+  });
+
+  it('keep waiting when Google turns the project down', async () => {
+    const { alto, calls } = await setup({ type: 'drive', client_id: ALTO_CLIENT }, () => {
+      throw new Error(SERVICE_DISABLED);
+    });
+    const result = await alto.setGoogleProject('Drive', clientFile('beaming-ion-518407-f1'));
+    expect(result).toMatchObject({ ok: false, error: { body: expect.stringMatching(/isn’t turned on/) } });
+    expect(alto.store.getState().remotes[0]!.needsGoogleProject).toBe(true);
+    expect(alto.engine.get('docs')).toBeUndefined();
+
+    // The project that was turned down isn't sent any more.
+    await alto.listRemoteFolders('Drive', '');
+    expect(headersOf(calls.at(-1))).toEqual([]);
+
+    const notAFile = await alto.setGoogleProject('Drive', '{"web":{}}');
+    expect(notAFile).toMatchObject({ ok: false, error: { code: 'invalid' } });
+    await alto.stop();
+  });
+
+  it('with a custom client of their own need no setup', async () => {
+    const { alto } = await setup({ type: 'drive', client_id: 'mine.apps.googleusercontent.com' });
+    expect(alto.store.getState().remotes[0]!.needsGoogleProject).toBe(false);
+    expect(alto.engine.get('docs')).toBeDefined();
+    await alto.stop();
+  });
+});

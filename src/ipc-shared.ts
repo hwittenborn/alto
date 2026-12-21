@@ -20,6 +20,7 @@ export type RequestChannels = {
   'window:toggle-maximized': () => void;
   'window:set-decoration-insets': (top: number, right: number, bottom: number, left: number) => void;
   'app:quit': () => void;
+  'google:stop-waiting': () => void;
 };
 
 /** Request-response channels (renderer -> main, returns Promise) */
@@ -31,6 +32,10 @@ export type RequestResponseChannels = {
   'shell:open-url': (url: string) => Promise<void>;
   'app:get-info': () => Promise<AppInfo>;
   'app:set-autostart': (enabled: boolean) => Promise<boolean>;
+  /** Wait for Google's client file to be downloaded, and return its text (null when stopped). */
+  'google:wait-client-file': () => Promise<string | null>;
+  /** Let the user choose Google's client file, and return its text (null when cancelled). */
+  'google:choose-client-file': () => Promise<string | null>;
 };
 
 /** Events pushed from main to the renderer. */

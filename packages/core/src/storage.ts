@@ -6,6 +6,8 @@ export interface RemoteRecord {
   name: string;
   provider: ProviderId | null;
   addedAt: number;
+  /** Google Drive: the user's own Google Cloud project, which Drive requests are counted against. */
+  googleProject?: string;
 }
 
 export interface FolderRecord {

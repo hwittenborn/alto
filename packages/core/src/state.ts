@@ -15,6 +15,11 @@ export interface RemoteView {
   /** Short account description (`alice@cloud.example.com`), when known. */
   account: string | null;
   usage: RemoteUsage | null;
+  /**
+   * A Google Drive account that has no Google Cloud project of the user's own
+   * yet (see `setGoogleProject`). Its folders don't sync until it has one.
+   */
+  needsGoogleProject: boolean;
 }
 
 export interface FolderView extends FolderRecord {
@@ -119,6 +124,12 @@ export interface AltoApi {
   syncNow(folderId?: string): Promise<void>;
   /** Sync every folder of one remote. */
   syncRemote(name: string): Promise<void>;
+  /**
+   * Count a Google Drive account's requests against the user's own Google
+   * Cloud project, read from the client file that `GOOGLE_PROJECT_SETUP_URL`
+   * downloads. Alto checks with Google that the account can use it first.
+   */
+  setGoogleProject(remote: string, clientFile: string): Promise<ActionResult<{ project: string }>>;
 }
 
 export const ALTO_API_METHODS = [
@@ -140,6 +151,7 @@ export const ALTO_API_METHODS = [
   'resolveMassDeletion',
   'syncNow',
   'syncRemote',
+  'setGoogleProject',
 ] as const satisfies ReadonlyArray<keyof AltoApi>;
 
 export type AltoApiMethod = (typeof ALTO_API_METHODS)[number];

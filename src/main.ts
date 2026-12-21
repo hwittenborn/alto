@@ -11,11 +11,12 @@ import {
 import { NodeLocalFs, RcloneDaemon, SqliteStorage } from '@alto/node';
 import { app, BrowserWindow, dialog, Notification, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { copyFile, rm } from 'node:fs/promises';
+import { copyFile, readFile, rm } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import ipc from '@/ipc-main';
 import type { MainEvents } from '@/ipc-shared';
+import { stopWaitingForGoogleClientFile, waitForGoogleClientFile } from './main/google-client-file';
 import { assetPath, bundledRclone, cacheDir, configDir } from './main/paths';
 import { isAutostartEnabled, loadPreferences, savePreferences, setAutostart } from './main/preferences';
 import { AltoTray } from './main/tray';
@@ -189,6 +190,7 @@ function registerIpc(): void {
     if (win) fork(win).setDecorationInsets?.({ top, right, bottom, left });
   });
   ipc.on('app:quit', () => quit());
+  ipc.on('google:stop-waiting', () => stopWaitingForGoogleClientFile());
 
   ipc.handle('alto:invoke', async (_e, method, args) => {
     if (!alto) throw new Error('Alto is not running');
@@ -218,6 +220,19 @@ function registerIpc(): void {
     rclonePath,
   }));
   ipc.handle('app:set-autostart', async (_e, enabled) => setAutostart(enabled));
+  ipc.handle('google:wait-client-file', async () => waitForGoogleClientFile(app.getPath('downloads')));
+  ipc.handle('google:choose-client-file', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const options: Electron.OpenDialogOptions = {
+      title: 'Choose the File From Google',
+      defaultPath: app.getPath('downloads'),
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+      properties: ['openFile'],
+    };
+    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+    const file = result.canceled ? undefined : result.filePaths[0];
+    return file ? readFile(file, 'utf8') : null;
+  });
 }
 
 function showNotice(notice: AttentionNotice): void {

@@ -27,6 +27,7 @@ import { AboutDialog, PreferencesDialog } from './components/AppDialogs';
 import { ErrorDialog } from './components/ErrorDialog';
 import { FolderList } from './components/FolderList';
 import { FolderPage } from './components/FolderPage';
+import { GoogleProjectDialog } from './components/GoogleProjectDialog';
 import { LoginDialog, LoginPage } from './components/LoginDialog';
 import { buildMainMenu, Sidebar } from './components/Sidebar';
 import { host, ToastProvider, useRetained, useToast } from './ui';
@@ -485,6 +486,13 @@ function Shell() {
   const sidebarMoving = useSidebarMotion(railed, splitViewRef, fullSidebarWidth);
   const [showContent, setShowContent] = useState(false);
   const [dialog, setDialog] = useState<'login' | 'add-folder' | 'about' | 'preferences' | null>(null);
+  // Google Drive accounts waiting for their one-time setup. Its dialog comes
+  // back each time Alto starts or the account is selected.
+  const needsGoogleProject = useAltoState((s) => s.remotes.filter((r) => r.needsGoogleProject).map((r) => r.name));
+  const [setupDismissed, setSetupDismissed] = useState<string[]>([]);
+  const setupCandidates = needsGoogleProject.filter((name) => !setupDismissed.includes(name));
+  const setupRemote =
+    dialog !== null ? null : selected && setupCandidates.includes(selected) ? selected : (setupCandidates[0] ?? null);
 
   // Keep a valid selection.
   useEffect(() => {
@@ -497,6 +505,7 @@ function Shell() {
   }, [remotes, selected, collapsed]);
 
   const select = useCallback((name: string) => {
+    setSetupDismissed((names) => names.filter((n) => n !== name));
     setSelected((current) => {
       if (current !== name) setStack(['folders']);
       return name;
@@ -674,6 +683,12 @@ function Shell() {
           }}
         />
       )}
+      <GoogleProjectDialog
+        remote={setupRemote}
+        onClosed={() => {
+          if (setupRemote) setSetupDismissed((names) => [...names, setupRemote]);
+        }}
+      />
       <AboutDialog visible={dialog === 'about'} onClosed={() => setDialog(null)} />
       <PreferencesDialog visible={dialog === 'preferences'} onClosed={() => setDialog(null)} />
     </>
