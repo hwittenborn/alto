@@ -29,3 +29,21 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v5
         id: deployment
+
+  # The Snap Store listing's banner and screenshots, from the pictures just
+  # published, when they've changed.
+  snap-listing:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: media
+          path: media
+      - run: node scripts/snap-listing.mjs media
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
