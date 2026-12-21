@@ -122,6 +122,20 @@ export interface RcloneConfigCreateOptions {
   result?: string;
 }
 
+/** A question from rclone's config, as `nonInteractive` returns it. */
+export interface RcloneConfigOption {
+  Name: string;
+  Default?: unknown;
+  Examples?: Array<{ Value: string; Help: string }> | null;
+}
+
+/** One step of rclone's config with `nonInteractive`: an empty `State` means it's done. */
+export interface RcloneConfigOut {
+  State: string;
+  Option?: RcloneConfigOption | null;
+  Error?: string;
+}
+
 /** Shape of the error body rclone returns for failed calls. */
 export interface RcloneErrorBody {
   error: string;

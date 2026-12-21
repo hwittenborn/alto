@@ -3,6 +3,8 @@
  * rclone backend configuration.
  */
 
+import type { RcloneConfigOption } from './rclone/types.ts';
+
 export type ProviderId =
   'gdrive' | 'dropbox' | 'onedrive' | 'jottacloud' | 'protondrive' | 'nextcloud' | 'owncloud' | 'webdav';
 
@@ -266,6 +268,22 @@ export type ProviderValues = Partial<Record<ProviderFieldId, string>>;
 export function signsInWithBrowser(id: ProviderId, values: ProviderValues = {}): boolean {
   if (id === 'jottacloud' && (values.loginToken ?? '').trim() !== '') return false;
   return getProvider(id).auth === 'oauth';
+}
+
+/**
+ * Answer one of rclone's config questions during a browser login: with its
+ * default, as rclone would, except for OneDrive's drive. /me/drives can list
+ * hidden system libraries with "b!" IDs that can't be opened, and rclone's
+ * default is the first drive listed, so a personal account's own drive (an ID
+ * without "b!") is picked over them (#315).
+ */
+export function answerConfigQuestion(option: RcloneConfigOption | null | undefined): string {
+  if (!option) return '';
+  if (option.Name === 'config_driveid') {
+    const drive = option.Examples?.find((e) => !e.Value.startsWith('b!'));
+    if (drive) return drive.Value;
+  }
+  return option.Default == null ? '' : String(option.Default);
 }
 
 /** Turn the login form values into an rclone remote configuration. */
