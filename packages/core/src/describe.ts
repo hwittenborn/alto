@@ -4,7 +4,7 @@
  */
 
 import { baseName, formatLocalPath, formatRemotePath } from './paths.ts';
-import type { FolderView, OverallStatus } from './state.ts';
+import type { FolderView, OverallStatus, RemoteView } from './state.ts';
 import type { FolderProgress, TransferOp } from './sync/folder.ts';
 import type { SyncIssue } from './sync/issues.ts';
 import type { ConflictReason } from './sync/types.ts';
@@ -99,15 +99,19 @@ function folderName(folder: FolderView): string {
  * applies:
  *
  * 1. `syncing`: a folder is being checked or synced.
- * 2. `paused`: every folder is paused.
- * 3. `warning`: something needs the user (an issue), or a folder can't sync.
- * 4. `offline`: a folder can't reach its server.
- * 5. `loading`: a folder hasn't been checked yet.
- * 6. `done`: everything was in sync at the last checks.
+ * 2. `warning`: a Google Drive account needs its one-time setup.
+ * 3. `paused`: every folder is paused.
+ * 4. `warning`: something needs the user (an issue), or a folder can't sync.
+ * 5. `offline`: a folder can't reach its server.
+ * 6. `loading`: a folder hasn't been checked yet.
+ * 7. `done`: everything was in sync at the last checks.
  *
- * Paused folders only count for 2.
+ * Paused folders only count for 3.
  */
-export function overallStatus(folders: FolderView[]): OverallStatus {
+export function overallStatus(
+  folders: FolderView[],
+  remotes: Pick<RemoteView, 'name' | 'needsGoogleProject'>[] = [],
+): OverallStatus {
   const active = folders.filter((f) => f.runtime.phase !== 'paused');
   const checks = active.map((f) => f.runtime.lastCheckedAt);
   const lastCheckedAt = checks.length > 0 && checks.every((t) => t !== null) ? Math.min(...(checks as number[])) : null;
@@ -119,12 +123,17 @@ export function overallStatus(folders: FolderView[]): OverallStatus {
     lastCheckedAt,
   });
 
-  if (folders.length === 0) return status('done', 'No folders are being synced.');
   const busy = folders.filter((f) => f.runtime.phase === 'checking' || f.runtime.phase === 'syncing');
   if (busy.length === 1) return status('syncing', `Syncing '${folderName(busy[0]!)}'…`);
   if (busy.length > 1) return status('syncing', `Syncing ${busy.length} folders…`);
-  if (active.length === 0) return status('paused', 'Syncing is paused.');
   const problems = issues + folders.filter((f) => f.runtime.phase === 'error').length;
+  const setup = remotes.filter((r) => r.needsGoogleProject);
+  if (setup.length > 0) {
+    const who = setup.length === 1 ? `'${setup[0]!.name}' needs` : `${setup.length} Google Drive accounts need`;
+    return status('warning', `${who} a one-time setup.`, Math.max(problems, setup.length));
+  }
+  if (folders.length === 0) return status('done', 'No folders are being synced.');
+  if (active.length === 0) return status('paused', 'Syncing is paused.');
   if (problems > 0) return status('warning', attentionText(problems), problems);
   const offline = [...new Set(active.filter((f) => f.runtime.phase === 'offline').map((f) => f.remote))];
   if (offline.length === 1) return status('offline', `Unable to connect to '${offline[0]}'.`);

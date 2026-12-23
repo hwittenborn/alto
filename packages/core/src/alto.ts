@@ -229,7 +229,7 @@ export class Alto implements AltoClient {
       };
     });
     const logins = [...this.logins.values()].map(({ abort: _abort, ...view }) => view);
-    this.setState({ remotes, folders, logins, overall: overallStatus(folders) });
+    this.setState({ remotes, folders, logins, overall: overallStatus(folders, remotes) });
   }
 
   // --- remotes ---------------------------------------------------------------

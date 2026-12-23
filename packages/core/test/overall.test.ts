@@ -53,6 +53,19 @@ describe('overallStatus', () => {
     expect(overallStatus([offline, folder({})]).message).toBe("Unable to connect to 'cloud'.");
   });
 
+  it('warns about a Google Drive account that needs its setup, with folders or without', () => {
+    const drive = { name: 'Google Drive', needsGoogleProject: true };
+    const nas = { name: 'nas', needsGoogleProject: false };
+    const warning = { kind: 'warning', issues: 1, message: "'Google Drive' needs a one-time setup." };
+    expect(overallStatus([], [drive, nas])).toMatchObject(warning);
+    expect(overallStatus([folder({ phase: 'error' }), folder({})], [drive, nas])).toMatchObject(warning);
+    expect(overallStatus([], [drive, { ...drive, name: 'Work' }]).message).toBe(
+      '2 Google Drive accounts need a one-time setup.',
+    );
+    expect(overallStatus([folder({ phase: 'syncing' })], [drive]).kind).toBe('syncing');
+    expect(overallStatus([], [nas]).kind).toBe('done');
+  });
+
   it('puts what needs the user before being offline', () => {
     const status = overallStatus([folder({ phase: 'offline' }), folder({ phase: 'error', message: 'Gone' })]);
     expect(status).toMatchObject({ kind: 'warning', issues: 1, message: '1 item needs your attention.' });

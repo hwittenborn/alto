@@ -11,6 +11,7 @@ import {
   AdwToolbarView,
   GtkBox,
   GtkButton,
+  GtkImage,
   GtkLabel,
   GtkScrolledWindow,
   GtkSpinner,
@@ -109,6 +110,40 @@ function ProjectPage({
   );
 }
 
+/** The project works: the user closes the dialog when they've seen it. */
+function DonePage({ hasFolders, onDone }: { hasFolders: boolean; onDone(): void }) {
+  // It takes the place of what had the focus.
+  const done = useRef<HTMLButtonElement>(null);
+  useEffect(() => done.current?.focus(), []);
+  return (
+    <GtkBox
+      orientation="vertical"
+      spacing={24}
+      valign="center"
+      className="alto-dialog-content"
+      style={{ height: '100%', boxSizing: 'border-box', justifyContent: 'center' }}
+    >
+      <GtkImage iconName="ObjectSelect" pixelSize={96} halign="center" className="success" />
+      <GtkBox orientation="vertical" spacing={12}>
+        <GtkLabel className="title-1" label="You’re All Set" wrap justify="center" />
+        <GtkLabel
+          label={hasFolders ? 'Your folders can sync again.' : 'You can now add folders to sync.'}
+          wrap
+          justify="center"
+        />
+      </GtkBox>
+      <GtkButton
+        ref={done}
+        className="pill suggested-action"
+        halign="center"
+        label="Done"
+        onClicked={onDone}
+        data-action="google-done"
+      />
+    </GtkBox>
+  );
+}
+
 /**
  * Setting up a Google Drive account: signing in to it, then making a Google
  * Cloud project of the user's own, which its requests count against. Google's
@@ -131,8 +166,17 @@ export function GoogleDriveDialog({
 }) {
   const alto = useAlto();
   const toast = useToast();
-  const shown = useRetained(remote);
+  // The account whose project is being checked, or was accepted: it no longer
+  // needs one then, but the dialog stays on it until the user closes it.
+  const [held, setHeld] = useState<string | null>(null);
+  const [finished, setFinished] = useState(false);
+  // Closed by the user, until the dialog has animated out.
+  const [closed, setClosed] = useState(false);
+  const closedRef = useRef(closed);
+  const target = held ?? remote;
+  const shown = useRetained(target);
   const account = useAltoState((s) => s.remotes.find((r) => r.name === shown)?.account ?? null);
+  const hasFolders = useAltoState((s) => s.folders.some((f) => f.remote === shown));
   // Kept until the dialog has animated out: whether it started with signing
   // in, and whether it got to the project.
   const [signedInHere, setSignedInHere] = useState(signIn);
@@ -150,9 +194,16 @@ export function GoogleDriveDialog({
   const use = async (text: string | null) => {
     const name = current.current;
     if (text === null || name === null) return;
+    closedRef.current = false;
+    setHeld(name);
     setChecking(true);
     const result = await alto.setGoogleProject(name, text);
     setChecking(false);
+    if (result.ok && !closedRef.current) {
+      setFinished(true);
+      return;
+    }
+    setHeld(null);
     if (result.ok) toast(`${name} is set up`);
     else setFailure(result.error);
   };
@@ -160,7 +211,7 @@ export function GoogleDriveDialog({
   // Watch the Downloads folder while an account needs its project, and again
   // after a file that didn't work out.
   useEffect(() => {
-    if (remote === null || checking || failure) return;
+    if (remote === null || held !== null || failure) return;
     let active = true;
     void host.waitForGoogleClientFile().then((text) => {
       if (active) void use(text);
@@ -169,9 +220,18 @@ export function GoogleDriveDialog({
       active = false;
       host.stopWaitingForGoogleClientFile();
     };
-  }, [remote, checking, failure]);
+  }, [remote, held, failure]);
 
-  const projectPage = (
+  const close = () => {
+    closedRef.current = true;
+    setClosed(true);
+    // Once it's set up there's nothing to put off.
+    if (!finished) onClosed();
+  };
+
+  const projectPage = finished ? (
+    <DonePage hasFolders={hasFolders} onDone={close} />
+  ) : (
     <ProjectPage
       key={shown ?? ''}
       account={account}
@@ -182,12 +242,15 @@ export function GoogleDriveDialog({
   return (
     <>
       <AdwDialog
-        visible={signIn || remote !== null}
+        visible={!closed && (signIn || target !== null)}
         title="Set Up Google Drive"
         contentWidth={460}
         contentHeight={620}
-        onClosed={onClosed}
+        onClosed={close}
         onHidden={() => {
+          setClosed(false);
+          setHeld(null);
+          setFinished(false);
           setSignedInHere(false);
           setAtProject(false);
           setPosition(0);
