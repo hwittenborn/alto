@@ -14,21 +14,11 @@ export interface RcloneDaemonOptions {
   cacheDir?: string;
   /** File to append rclone's log output to. */
   logFile?: string;
-  /** Extra command line flags. */
-  extraArgs?: string[];
-  /** Extra environment variables for the rclone process. */
-  env?: Record<string, string>;
-  /** How long to wait for the rc server to come up, in ms. Default 15 s. */
-  startTimeout?: number;
   /**
    * Where to record the daemon's pid. A daemon left behind by a previous run
    * that crashed (rclone doesn't notice its parent dying) is stopped on start.
    */
   pidFile?: string;
-  /** Fixed port/credentials (e.g. to restart a crashed daemon behind the same client). */
-  port?: number;
-  user?: string;
-  pass?: string;
 }
 
 async function freePort(): Promise<number> {
@@ -70,37 +60,19 @@ function killStaleDaemon(pidFile: string, configPath: string): void {
  */
 export class RcloneDaemon {
   readonly client: RcloneClient;
-  readonly url: string;
   private readonly process: ChildProcess;
   private exited = false;
-  private readonly exitListeners = new Set<(code: number | null) => void>();
 
-  readonly port: number;
-  readonly user: string;
-  readonly pass: string;
-
-  private constructor(
-    process: ChildProcess,
-    url: string,
-    client: RcloneClient,
-    creds: { port: number; user: string; pass: string },
-  ) {
+  private constructor(process: ChildProcess, client: RcloneClient) {
     this.process = process;
-    this.url = url;
     this.client = client;
-    this.port = creds.port;
-    this.user = creds.user;
-    this.pass = creds.pass;
-    process.once('exit', (code) => {
-      this.exited = true;
-      for (const listener of this.exitListeners) listener(code);
-    });
+    process.once('exit', () => (this.exited = true));
   }
 
   static async start(options: RcloneDaemonOptions): Promise<RcloneDaemon> {
-    const port = options.port ?? (await freePort());
-    const user = options.user ?? 'alto';
-    const pass = options.pass ?? randomBytes(24).toString('hex');
+    const port = await freePort();
+    const user = 'alto';
+    const pass = randomBytes(24).toString('hex');
     const url = `http://127.0.0.1:${port}/`;
     mkdirSync(dirname(options.configPath), { recursive: true });
     if (options.pidFile) killStaleDaemon(options.pidFile, options.configPath);
@@ -116,12 +88,11 @@ export class RcloneDaemon {
       '--use-json-log',
       '--log-level=NOTICE',
       ...(options.cacheDir ? [`--cache-dir=${options.cacheDir}`] : []),
-      ...(options.extraArgs ?? []),
     ];
 
     const child = spawn(options.binary ?? 'rclone', args, {
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, ...options.env, RCLONE_PASSWORD_COMMAND: '' },
+      env: { ...process.env, RCLONE_PASSWORD_COMMAND: '' },
     });
 
     const { pidFile } = options;
@@ -145,7 +116,7 @@ export class RcloneDaemon {
     }
 
     const client = new RcloneClient({ url, user, pass });
-    const daemon = new RcloneDaemon(child, url, client, { port, user, pass });
+    const daemon = new RcloneDaemon(child, client);
 
     const spawnError = new Promise<never>((_, reject) => {
       child.once('error', (err) => reject(new Error(`Unable to start rclone: ${err.message}`)));
@@ -153,30 +124,12 @@ export class RcloneDaemon {
     });
     spawnError.catch(() => {});
 
-    const deadline = Date.now() + (options.startTimeout ?? 15_000);
-    const waitReady = (async () => {
-      for (;;) {
-        try {
-          await client.noop();
-          return;
-        } catch (err) {
-          if (Date.now() > deadline) throw new Error(`rclone did not start in time: ${String(err)}`);
-          await new Promise((r) => setTimeout(r, 100));
-        }
-      }
-    })();
-
-    await Promise.race([waitReady, spawnError]);
+    await Promise.race([client.waitUntilReady(15_000), spawnError]);
     return daemon;
   }
 
-  get running(): boolean {
-    return !this.exited;
-  }
-
-  onExit(listener: (code: number | null) => void): () => void {
-    this.exitListeners.add(listener);
-    return () => this.exitListeners.delete(listener);
+  onExit(listener: (code: number | null) => void): void {
+    this.process.once('exit', listener);
   }
 
   /** Ask rclone to quit, killing it if it doesn't within `timeout` ms. */

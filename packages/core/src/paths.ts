@@ -83,14 +83,6 @@ export function formatLocalPath(path: string, homeDir?: string): string {
   return path;
 }
 
-/** Expand a leading `~` to the user's home directory. */
-export function expandHome(path: string, homeDir?: string): string {
-  if (!homeDir) return path;
-  if (path === '~') return homeDir;
-  if (path.startsWith('~/')) return joinPath(homeDir, path.slice(2));
-  return path;
-}
-
 /** Format a remote path for display (always starts with `/`). */
 export function formatRemotePath(path: string): string {
   return `/${stripSlashes(path)}`;

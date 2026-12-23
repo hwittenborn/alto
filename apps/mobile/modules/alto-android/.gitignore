@@ -1,0 +1,4 @@
+/android/build/
+/android/src/main/jniLibs/
+# Rendered by apps/mobile/scripts/render-icon.mjs
+/android/src/main/res/

@@ -103,14 +103,6 @@ export interface RcloneOAuthStatus {
   authUrl?: string;
 }
 
-/** A provider (backend) as reported by `config/providers`. */
-export interface RcloneProviderInfo {
-  Name: string;
-  Description: string;
-  Prefix: string;
-  Options: Array<{ Name: string; Help: string; Required?: boolean; IsPassword?: boolean }>;
-}
-
 export interface RcloneConfigCreateOptions {
   /** Passwords in `parameters` are plain text and need obscuring. */
   obscure?: boolean;

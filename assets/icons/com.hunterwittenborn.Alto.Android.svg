@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Alto's logo, redrawn for Android. apps/mobile/scripts/render-icon.mjs makes the app's icons from it, and finds the parts by their ids. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="background-fill" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="108" y2="108">
+      <stop offset="0" stop-color="#0b3f9e"/>
+      <stop offset="1" stop-color="#2a7bf5"/>
+    </linearGradient>
+    <linearGradient id="front-fill" gradientUnits="userSpaceOnUse" x1="60" y1="50" x2="74" y2="114">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d3e5ff"/>
+    </linearGradient>
+    <linearGradient id="puff-fill" gradientUnits="userSpaceOnUse" x1="50" y1="34" x2="78" y2="98">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#eef5ff"/>
+    </linearGradient>
+    <linearGradient id="arrows-fill" gradientUnits="userSpaceOnUse" x1="44" y1="41" x2="84" y2="91">
+      <stop offset="0" stop-color="#1d6cf0"/>
+      <stop offset="1" stop-color="#0f4fc4"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2.6" flood-color="#062a70" flood-opacity="0.38"/>
+    </filter>
+  </defs>
+  <rect id="background" width="108" height="108" fill="url(#background-fill)"/>
+  <!-- In the units of Alto's own logo. Android never crops the circle of 66 in the middle. -->
+  <g transform="translate(54 54) scale(0.365) translate(-64 -63)">
+    <g id="right" fill="#4a95f8">
+      <circle cx="84" cy="37" r="25"/>
+      <circle cx="109" cy="50" r="14"/>
+    </g>
+    <g id="left" fill="#93c7ff" filter="url(#shadow)">
+      <circle cx="46" cy="50" r="30"/>
+      <circle cx="19" cy="68" r="17"/>
+    </g>
+    <g id="front" fill="url(#front-fill)" filter="url(#shadow)">
+      <circle cx="64" cy="70" r="34"/>
+      <circle cx="38" cy="90" r="24"/>
+      <circle cx="92" cy="82" r="32"/>
+      <rect x="38" y="80" width="54" height="34"/>
+    </g>
+    <g id="puff" fill="url(#puff-fill)" filter="url(#shadow)">
+      <circle cx="64" cy="66" r="34"/>
+    </g>
+    <g id="arrows" fill="url(#arrows-fill)">
+      <path d="m 62 40.964844 v 3.996094 l 3 3.003906 h -6.894531 c -7.789063 0 -14.105469 6.316406 -14.105469 14.105468 v 6.8125 c 0 2.253907 1.824219 4.082032 4.078125 4.082032 c 2.1875 -0.023438 3.945313 -1.8125 3.921875 -4.003906 v -7 c 0 -3.3125 2.6875 -5.996094 6 -5.996094 h 7 l -3 3 v 4 h 3 c 1.28125 0 2.507812 -0.511719 3.414062 -1.414063 l 7.050782 -7.054687 c 1.398437 -1.398438 1.398437 -3.664063 0 -5.0625 l -7.050782 -7.054688 c -0.90625 -0.90625 -2.132812 -1.414062 -3.414062 -1.414062 z m 17.921875 17 c -2.1875 0.019531 -3.945313 1.808594 -3.921875 3.996094 v 7.972656 c 0 3.316406 -2.683594 6.003906 -6 6.011718 l -6.996094 0.015626 l 2.996094 -2.996094 v -4.003906 h -3 c -1.28125 0.003906 -2.507812 0.511718 -3.414062 1.417968 l -7.054688 7.054688 c -1.394531 1.398437 -1.394531 3.664062 0 5.0625 l 7.054688 7.054687 c 0.90625 0.902344 2.132812 1.414063 3.414062 1.414063 h 3 v -4 l -3 -3 h 6.894531 c 7.789063 -0.003906 14.105469 -6.316406 14.105469 -14.105469 v -7.816406 c 0 -2.253907 -1.824219 -4.078125 -4.078125 -4.078125 z m 0 0"/>
+    </g>
+  </g>
+</svg>

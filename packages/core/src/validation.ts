@@ -117,3 +117,16 @@ export function validateLoginForm(
 
   return { errors, valid: Object.keys(errors).length === 0 };
 }
+
+/** The first of "Dropbox", "Dropbox 2", … that isn't taken. */
+export function uniqueName(base: string, taken: readonly string[]): string {
+  let name = base;
+  for (let n = 2; taken.includes(name); n++) name = `${base} ${n}`;
+  return name;
+}
+
+/** What's wrong with the name of a new folder beside `siblings`, or null. */
+export function validateFolderName(name: string, siblings: readonly string[]): string | null {
+  if (name.includes('/')) return 'Folder names can’t contain “/”.';
+  return siblings.includes(name) ? 'A folder with that name already exists.' : null;
+}

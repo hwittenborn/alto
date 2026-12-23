@@ -13,10 +13,7 @@
     "verbatimModuleSyntax": false,
     "jsx": "react-jsx",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node"],
-    "paths": {
-      "@/*": ["./src/*"]
-    }
+    "types": ["node"]
   },
-  "include": ["src", "packages/*/src", "packages/*/test", "*.ts", "forge.env.d.ts"]
+  "include": ["packages/*/src", "packages/*/test", "*.ts"]
 }

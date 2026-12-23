@@ -9,21 +9,21 @@
  * once the avatar lands (`alto-demo:arrived`).
  */
 import {
+  activeProgress,
   type AltoClient,
   baseName,
   type FolderView,
   folderStatusIcon,
   folderStatusText,
-  formatBytes,
   folderTitle,
   lastCheckedText,
   progressBytesText,
   progressCountText,
   progressFraction,
   type RemoteView,
-  type FolderProgress,
+  usageText,
 } from '@alto/core';
-import { AltoProvider, useFolder, useFolders, useHomeDir, useRemoteActivity, useRemotes } from '@alto/react';
+import { AltoProvider, useFolder, useFolders, useHomeDir, useNow, useRemoteActivity, useRemotes } from '@alto/react';
 import {
   AdwActionRow,
   AdwaitaProvider,
@@ -58,22 +58,6 @@ const COLLAPSE_WIDTH = 640;
 
 /** Fills its parent's height. */
 const FILL = { height: '100%' };
-
-/** The current time, every 30s: for "Last synced 2 minutes ago". */
-function useNow(): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
-
-/** A folder's sync progress, while it's syncing something. */
-function activeProgress(folder: FolderView): FolderProgress | null {
-  const { phase, progress } = folder.runtime;
-  return phase === 'syncing' && progress && progress.total > 0 ? progress : null;
-}
 
 /** The accounts whose avatars have landed (and not left again), in the order they did. */
 function useArrived(): string[] {
@@ -249,11 +233,6 @@ function AccountContent({
   const [stack, setStack] = useState<string[]>(() =>
     openFolder && folders[0] ? ['folders', folders[0].id] : ['folders'],
   );
-  const usage = remote.usage;
-  const description =
-    usage?.used !== undefined && usage.total
-      ? `${formatBytes(usage.used)} of ${formatBytes(usage.total)} used`
-      : undefined;
   const pages = [
     {
       tag: 'folders',
@@ -269,7 +248,7 @@ function AccountContent({
           }
           content={
             <AdwPreferencesPage>
-              <AdwPreferencesGroup title="Folders" description={description}>
+              <AdwPreferencesGroup title="Folders" description={usageText(remote)}>
                 {folders.map((folder) => (
                   <FolderRow key={folder.id} folder={folder} onOpen={() => setStack(['folders', folder.id])} />
                 ))}

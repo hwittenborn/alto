@@ -1,7 +1,7 @@
+import type { Alto } from './alto.ts';
 import type { ProviderId, ProviderValues } from './providers.ts';
 import type { FolderRecord } from './storage.ts';
-import type { ConflictChoice, ConflictResolution, FolderRuntime } from './sync/folder.ts';
-import type { ItemState, Side } from './sync/types.ts';
+import type { FolderRuntime } from './sync/folder.ts';
 
 export interface RemoteUsage {
   used?: number;
@@ -25,15 +25,15 @@ export interface FolderView extends FolderRecord {
   runtime: FolderRuntime;
 }
 
-export type LoginStatus = 'starting' | 'waiting' | 'verifying' | 'done' | 'failed' | 'cancelled';
+export type LoginStatus = 'starting' | 'waiting' | 'verifying' | 'cancelled';
 
-/** A browser-based (OAuth) login in progress. */
+/** A login in progress. */
 export interface LoginView {
   name: string;
   provider: ProviderId;
   status: LoginStatus;
+  /** The provider's page, once it's open in the browser. */
   authUrl: string | null;
-  error: string | null;
 }
 
 export type OverallKind = 'loading' | 'syncing' | 'paused' | 'warning' | 'done' | 'offline';
@@ -63,6 +63,8 @@ export interface AltoState {
   remotes: RemoteView[];
   folders: FolderView[];
   logins: LoginView[];
+  /** Why syncing is held off ("Waiting for Wi-Fi"), or null. */
+  held: string | null;
   overall: OverallStatus;
 }
 
@@ -85,13 +87,6 @@ export interface CreateRemoteInput {
   values: ProviderValues;
 }
 
-export interface BrowserLoginInput {
-  provider: ProviderId;
-  name: string;
-  /** The form's values, like a custom OAuth client. */
-  values?: ProviderValues;
-}
-
 export interface AddFolderInput {
   remote: string;
   localPath: string;
@@ -99,45 +94,14 @@ export interface AddFolderInput {
   remotePath: string;
 }
 
-/** Commands understood by Alto. Implemented in-process by `Alto` and over IPC by `createAltoClient`. */
-export interface AltoApi {
-  createRemote(input: CreateRemoteInput): Promise<ActionResult<{ name: string }>>;
-  /** Log in to an OAuth provider in the browser. Progress is reported in `state.logins`. */
-  loginWithBrowser(input: BrowserLoginInput): Promise<ActionResult<{ name: string }>>;
-  cancelLogin(name: string): Promise<void>;
-  deleteRemote(name: string): Promise<void>;
-  refreshRemoteUsage(name: string): Promise<void>;
-  /** Names of the folders directly inside `path` on a remote. */
-  listRemoteFolders(remote: string, path: string): Promise<string[]>;
-  /** Make a folder on a remote, and the folders above it that don't exist yet. */
-  createRemoteFolder(remote: string, path: string): Promise<ActionResult<{ path: string }>>;
-  addFolder(input: AddFolderInput): Promise<ActionResult<{ id: string }>>;
-  removeFolder(id: string): Promise<void>;
-  setFolderPaused(id: string, paused: boolean): Promise<void>;
-  getExclusions(id: string): Promise<string[]>;
-  setExclusions(id: string, patterns: string[]): Promise<void>;
-  dismissIssue(folderId: string, issueId: string): Promise<void>;
-  inspectConflict(folderId: string, path: string): Promise<{ local: ItemState | null; remote: ItemState | null }>;
-  resolveConflict(folderId: string, path: string, choice: ConflictChoice): Promise<ActionResult<ConflictResolution>>;
-  resolveMassDeletion(folderId: string, side: Side, choice: 'delete' | 'restore'): Promise<void>;
-  syncNow(folderId?: string): Promise<void>;
-  /** Sync every folder of one remote. */
-  syncRemote(name: string): Promise<void>;
-  /**
-   * Count a Google Drive account's requests against the user's own project,
-   * from the file that `googleProjectSetupUrl` downloads, if Google accepts it.
-   */
-  setGoogleProject(remote: string, clientFile: string): Promise<ActionResult<{ project: string }>>;
-}
-
+/** The commands apps can give `Alto`, in-process or over IPC with `createAltoClient`. */
 export const ALTO_API_METHODS = [
   'createRemote',
-  'loginWithBrowser',
   'cancelLogin',
   'deleteRemote',
   'refreshRemoteUsage',
-  'listRemoteFolders',
-  'createRemoteFolder',
+  'listFolders',
+  'createFolder',
   'addFolder',
   'removeFolder',
   'setFolderPaused',
@@ -150,9 +114,10 @@ export const ALTO_API_METHODS = [
   'syncNow',
   'syncRemote',
   'setGoogleProject',
-] as const satisfies ReadonlyArray<keyof AltoApi>;
+] as const satisfies ReadonlyArray<keyof Alto>;
 
 export type AltoApiMethod = (typeof ALTO_API_METHODS)[number];
+export type AltoApi = Pick<Alto, AltoApiMethod>;
 
 export function initialState(homeDir = '', hostName = ''): AltoState {
   return {
@@ -165,6 +130,7 @@ export function initialState(homeDir = '', hostName = ''): AltoState {
     remotes: [],
     folders: [],
     logins: [],
+    held: null,
     overall: { kind: 'loading', issues: 0, message: '', lastCheckedAt: null },
   };
 }

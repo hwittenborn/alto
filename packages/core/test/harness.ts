@@ -144,8 +144,8 @@ export class TestClient {
       rclone: daemon.client,
       storage: new MemoryStorage(),
       platform: { localFs, hostName: name, openAuthUrl: () => {} },
-      autoSync: false,
     });
+    await alto.setHeld('Synced by hand');
     await alto.start();
     return new TestClient(name, dir, daemon, alto, trashed);
   }

@@ -102,6 +102,13 @@ export class SyncEngine {
     this.remoteInfo.delete(remote);
   }
 
+  /** Whether anything is syncing or about to, other than the next periodic check. */
+  get active(): boolean {
+    return [...this.folders.values()].some(
+      (s) => s.folder.busy || s.queued || (s.timer !== null && s.timerReason !== 'poll'),
+    );
+  }
+
   start(): void {
     this.running = true;
     for (const id of this.folders.keys()) this.requestSync(id, 0);
@@ -114,6 +121,8 @@ export class SyncEngine {
     const stopping = [...this.folders.values()].map((s) => {
       if (s.timer) clearTimeout(s.timer);
       s.timer = null;
+      // Clearing the queue dropped it: left set, the folder would never be queued again.
+      s.queued = false;
       return s.folder.cancel();
     });
     await Promise.all(stopping);

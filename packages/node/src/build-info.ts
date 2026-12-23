@@ -2,7 +2,7 @@
  * Build information for the app, generated at build time into
  * `build-info.generated.json` (next to this file), so nothing reads git at
  * runtime. Forge regenerates it on `start`, `package` and `make`, and the dev
- * server whenever the checked-out commit changes (vite.renderer.config.ts).
+ * server whenever the checked-out commit changes (apps/desktop/vite.renderer.config.ts).
  *
  * A build is a nightly unless `$ALTO_RELEASE` is `1`, which only the release
  * workflow sets.
@@ -24,7 +24,7 @@ export interface BuildInfo {
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-/** The repository root, which holds the app's package.json. */
+/** The repository root, whose package.json holds the apps' version. */
 const root = path.resolve(here, '../../..');
 export const BUILD_INFO_FILE = path.join(here, 'build-info.generated.json');
 

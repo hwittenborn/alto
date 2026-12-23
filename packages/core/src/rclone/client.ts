@@ -8,7 +8,6 @@ import type {
   RcloneListItem,
   RcloneListOptions,
   RcloneOAuthStatus,
-  RcloneProviderInfo,
   RcloneStats,
   RcloneVersion,
 } from './types.ts';
@@ -19,19 +18,12 @@ export class RcloneError extends Error {
   readonly method: string;
   /** HTTP status code, or 0 for transport failures (rclone unreachable). */
   readonly status: number;
-  readonly input?: unknown;
 
-  constructor(method: string, message: string, status: number, input?: unknown) {
+  constructor(method: string, message: string, status: number) {
     super(message);
     this.name = 'RcloneError';
     this.method = method;
     this.status = status;
-    this.input = input;
-  }
-
-  /** The error message returned by rclone (without the method prefix). */
-  get detail(): string {
-    return this.message;
   }
 
   /** Whether this is a "not found" type error (missing file or directory). */
@@ -59,20 +51,30 @@ export class RcloneError extends Error {
 
   /** Whether the failure looks like a connectivity problem with the remote. */
   get isConnectivity(): boolean {
-    return (
-      this.isTransport ||
-      /dial tcp|connection refused|no such host|name resolution|network is unreachable|i\/o timeout|timeout|connection reset|EOF|TLS handshake|tls:|couldn't connect|failed to connect/i.test(
-        this.message,
-      )
-    );
+    return this.isTransport || CONNECTIVITY.test(this.message);
   }
+}
 
-  /** Whether the failure looks like an authentication problem. */
-  get isAuth(): boolean {
-    return /401|403|unauthori[sz]ed|forbidden|authentication|auth failed|login|invalid credentials|token/i.test(
-      this.message,
-    );
-  }
+const CONNECTIVITY =
+  /dial tcp|connection refused|no such host|name resolution|network is unreachable|i\/o timeout|timeout|connection reset|EOF|TLS handshake|tls:|couldn't connect|failed to connect/i;
+
+/** What went wrong with an account, by rclone's words for it. The first that matches. */
+const KINDS = [
+  ['tls', /x509|certificate|\btls\b/i],
+  ['connect', CONNECTIVITY],
+  ['not-found', /directory not found|404 not found/i],
+  ['2fa', /2FA|two.?factor/i],
+  // Only what's surely about signing in: a 403 can also be a quota, and a file can be called "login".
+  [
+    'auth',
+    /invalid_grant|couldn't fetch token|token (has |is )?expired|empty token|unauthori[sz]ed|unauthenticated|(invalid|expired)[ _]?(access|authentication)[ _]?token|invalid credentials/i,
+  ],
+] as const;
+
+export type RcloneErrorKind = (typeof KINDS)[number][0];
+
+export function rcloneErrorKind(message: string): RcloneErrorKind | null {
+  return KINDS.find(([, pattern]) => pattern.test(message))?.[0] ?? null;
 }
 
 export interface RcloneClientOptions {
@@ -82,33 +84,18 @@ export interface RcloneClientOptions {
   pass?: string;
   /** Custom fetch implementation (React Native, tests, …). Defaults to global fetch. */
   fetch?: typeof fetch;
-  /** Interval for polling async jobs, in ms. Default 250. */
-  jobPollInterval?: number;
 }
 
 export interface CallOptions {
   signal?: AbortSignal;
 }
 
-export interface AsyncCallOptions extends CallOptions {
-  /** Stats group to attach the job to (used for progress reporting and cancellation). */
-  group?: string;
-  /** Called on every poll while the job runs. */
-  onPoll?: (status: RcloneJobStatus) => void;
-}
+/** Between looks at an async job, in ms. */
+const JOB_POLL_INTERVAL = 250;
 
-function encodeBase64(text: string): string {
-  if (typeof btoa === 'function') {
-    return btoa(unescape(encodeURIComponent(text)));
-  }
-  // Runtimes without btoa (old Node): use Buffer.
-  const { Buffer } = globalThis as unknown as {
-    Buffer: { from(text: string, encoding: string): { toString(encoding: string): string } };
-  };
-  return Buffer.from(text, 'utf8').toString('base64');
-}
+export const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-function delay(ms: number, signal?: AbortSignal): Promise<void> {
+export function delay(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(signal.reason ?? new Error('Aborted'));
@@ -137,16 +124,14 @@ export class RcloneClient {
   readonly url: string;
   private readonly authHeader?: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly jobPollInterval: number;
   private readonly remoteHeaders = new Map<string, { Key: string; Value: string }[]>();
 
   constructor(options: RcloneClientOptions) {
     this.url = options.url.endsWith('/') ? options.url : `${options.url}/`;
     if (options.user !== undefined || options.pass !== undefined) {
-      this.authHeader = `Basic ${encodeBase64(`${options.user ?? ''}:${options.pass ?? ''}`)}`;
+      this.authHeader = `Basic ${btoa(`${options.user ?? ''}:${options.pass ?? ''}`)}`;
     }
     this.fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
-    this.jobPollInterval = options.jobPollInterval ?? 250;
   }
 
   /**
@@ -180,8 +165,7 @@ export class RcloneClient {
       });
     } catch (err) {
       if (options.signal?.aborted) throw err;
-      const message = err instanceof Error ? err.message : String(err);
-      throw new RcloneError(method, `Unable to reach rclone: ${message}`, 0, params);
+      throw new RcloneError(method, `Unable to reach rclone: ${errorText(err)}`, 0);
     }
 
     const text = await response.text();
@@ -194,12 +178,7 @@ export class RcloneClient {
 
     if (!response.ok) {
       const errorBody = body as Partial<RcloneErrorBody>;
-      throw new RcloneError(
-        method,
-        errorBody.error ?? `HTTP ${response.status}`,
-        response.status,
-        errorBody.input ?? params,
-      );
+      throw new RcloneError(method, errorBody.error ?? `HTTP ${response.status}`, response.status);
     }
     return body as T;
   }
@@ -211,13 +190,9 @@ export class RcloneClient {
   async callAsync<T = unknown>(
     method: string,
     params: Record<string, unknown> = {},
-    options: AsyncCallOptions = {},
+    options: CallOptions = {},
   ): Promise<T> {
-    const start = await this.call<{ jobid: number }>(
-      method,
-      { ...params, _async: true, ...(options.group ? { _group: options.group } : {}) },
-      { signal: options.signal },
-    );
+    const start = await this.call<{ jobid: number }>(method, { ...params, _async: true }, options);
     const jobid = start.jobid;
 
     const onAbort = () => {
@@ -228,14 +203,13 @@ export class RcloneClient {
     try {
       for (;;) {
         const status = await this.call<RcloneJobStatus>('job/status', { jobid });
-        options.onPoll?.(status);
         if (status.finished) {
           if (!status.success) {
-            throw new RcloneError(method, status.error || 'Job failed', 500, params);
+            throw new RcloneError(method, status.error || 'Job failed', 500);
           }
           return status.output as T;
         }
-        await delay(this.jobPollInterval, options.signal);
+        await delay(JOB_POLL_INTERVAL, options.signal);
       }
     } finally {
       options.signal?.removeEventListener('abort', onAbort);
@@ -248,8 +222,18 @@ export class RcloneClient {
     return this.call('core/version');
   }
 
-  noop(): Promise<unknown> {
-    return this.call('rc/noop');
+  /** Wait for rclone to answer, up to `timeout` ms after it was started. */
+  async waitUntilReady(timeout: number): Promise<void> {
+    const deadline = Date.now() + timeout;
+    for (;;) {
+      try {
+        await this.call('rc/noop');
+        return;
+      } catch (err) {
+        if (Date.now() > deadline) throw new Error(`rclone did not start in time: ${String(err)}`);
+        await delay(100);
+      }
+    }
   }
 
   async listMethods(): Promise<string[]> {
@@ -273,24 +257,7 @@ export class RcloneClient {
     return this.call('fscache/clear');
   }
 
-  jobStatus(jobid: number): Promise<RcloneJobStatus> {
-    return this.call('job/status', { jobid });
-  }
-
-  stopJob(jobid: number): Promise<unknown> {
-    return this.call('job/stop', { jobid });
-  }
-
-  stopGroup(group: string): Promise<unknown> {
-    return this.call('job/stopgroup', { group });
-  }
-
   // --- config -----------------------------------------------------------
-
-  async listRemotes(): Promise<string[]> {
-    const res = await this.call<{ remotes?: string[] }>('config/listremotes');
-    return res.remotes ?? [];
-  }
 
   getRemote(name: string): Promise<Record<string, string>> {
     return this.call('config/get', { name });
@@ -316,17 +283,9 @@ export class RcloneClient {
     type: string,
     parameters: Record<string, unknown>,
     opt: RcloneConfigCreateOptions = {},
-    options: AsyncCallOptions = {},
+    options: CallOptions = {},
   ): Promise<unknown> {
     return this.callAsync('config/create', { name, type, parameters, opt }, options);
-  }
-
-  updateRemote(
-    name: string,
-    parameters: Record<string, unknown>,
-    opt: RcloneConfigCreateOptions = {},
-  ): Promise<unknown> {
-    return this.call('config/update', { name, parameters, opt });
   }
 
   /** Update a remote as an async job (a config step can block on an OAuth flow). */
@@ -334,22 +293,13 @@ export class RcloneClient {
     name: string,
     parameters: Record<string, unknown>,
     opt: RcloneConfigCreateOptions = {},
-    options: AsyncCallOptions = {},
+    options: CallOptions = {},
   ): Promise<unknown> {
     return this.callAsync('config/update', { name, parameters, opt }, options);
   }
 
   deleteRemote(name: string): Promise<unknown> {
     return this.call('config/delete', { name });
-  }
-
-  async providers(): Promise<RcloneProviderInfo[]> {
-    const res = await this.call<{ providers: RcloneProviderInfo[] }>('config/providers');
-    return res.providers;
-  }
-
-  setConfigPath(path: string): Promise<unknown> {
-    return this.call('config/setpath', { path });
   }
 
   oauthStatus(): Promise<RcloneOAuthStatus> {
