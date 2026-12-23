@@ -242,6 +242,56 @@ describe('resuming', () => {
   });
 });
 
+describe('holding off syncing', () => {
+  it('syncs folders again that were still waiting their turn', async () => {
+    const base = join(env.tmp, `hold${++counter}`);
+    const daemon = await RcloneDaemon.start({
+      binary: RCLONE,
+      configPath: join(base, 'rclone.conf'),
+      cacheDir: join(base, 'cache'),
+      logFile: join(base, 'rclone.log'),
+    });
+    const alto = new Alto({
+      rclone: daemon.client,
+      storage: new MemoryStorage(),
+      platform: { localFs: new NodeLocalFs({ homeDir: base, watch: false }), hostName: 'hold', openAuthUrl: () => {} },
+      pollInterval: 600_000,
+      folderConcurrency: 1,
+    });
+    const names = ['one', 'two', 'three'];
+    const remotePath = `hold-${counter}`;
+    const uploaded = () => names.filter((n) => serverRead(env, `${remotePath}/${n}/file.txt`) === n);
+    try {
+      await alto.setHeld('Synced by hand');
+      await alto.start();
+      const backend = env.backends.webdav;
+      await alto.createRemote({ provider: backend.provider, name: 'server', values: backend.values });
+      for (const name of names) {
+        mkdirSync(join(base, name), { recursive: true });
+        writeFileSync(join(base, name, 'file.txt'), name);
+        const localPath = join(base, name);
+        const added = await alto.addFolder({ remote: 'server', localPath, remotePath: `${remotePath}/${name}` });
+        if (!added.ok) throw new Error(added.error.message);
+      }
+      await sleep(500);
+      expect(uploaded()).toEqual([]);
+
+      await alto.setHeld(null);
+      // Until the first is syncing, and the others wait in the queue.
+      await waitFor('a sync', () => alto.engine.list.some((f) => f.busy));
+      await alto.setHeld('Waiting');
+      expect(alto.engine.active).toBe(false);
+
+      await alto.setHeld(null);
+      await waitFor('every folder', () => uploaded().length === 3, 10_000);
+      await waitFor('quiet', () => !alto.engine.active);
+    } finally {
+      await alto.stop();
+      await daemon.stop();
+    }
+  });
+});
+
 describe('the file watcher', () => {
   it('syncs a local deletion right away, without listing everything', async () => {
     const base = join(env.tmp, `watch${++counter}`);

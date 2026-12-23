@@ -25,8 +25,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fakeroot rpm squashfs-tools
       - run: npm ci
       - name: Build the .deb, .rpm and AppImage
-        run: npx electron-forge make --targets deb,rpm,AppImage
-      # Wraps the app Forge just packaged (out/Alto-linux-x64) as a snap
+        run: npm run make -- --targets deb,rpm,AppImage
+      # Wraps the app Forge just packaged (apps/desktop/out/Alto-linux-x64) as a snap
       # (snap/snapcraft.yaml). Snapcraft sets up LXD itself.
       - name: Build the snap
         run: |
@@ -39,22 +39,71 @@ jobs:
       # downloads as the package itself. Its name is the file's.
       - uses: actions/upload-artifact@v7
         with:
-          path: out/make/deb/x64/*.deb
+          path: apps/desktop/out/make/deb/x64/*.deb
           archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
-          path: out/make/rpm/x64/*.rpm
+          path: apps/desktop/out/make/rpm/x64/*.rpm
           archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
-          path: out/make/AppImage/x64/*.AppImage
+          path: apps/desktop/out/make/AppImage/x64/*.AppImage
           archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           path: '*.snap'
+          archive: false
+          if-no-files-found: error
+
+  # The Android app. Alto finds its updates by the APK attached to the release
+  # (apps/mobile/src/updates.ts).
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+      - run: npm ci
+      # Android only installs an update that's signed with the same key. Pull
+      # requests get the development key: they run code nobody has looked at
+      # yet, and those from forks have no secrets at all.
+      - name: Unpack the signing key
+        if: github.event_name == 'push'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          RELEASE: ${{ inputs.release && '1' || '' }}
+        run: |
+          if [ -z "${KEYSTORE}" ]; then
+            if [ -n "${RELEASE}" ]; then
+              echo '::error::There is no ANDROID_KEYSTORE secret, and a release needs its key.'
+              exit 1
+            fi
+            echo '::warning::There is no ANDROID_KEYSTORE secret, so the APK is signed with the development key.'
+            exit
+          fi
+          base64 --decode <<< "${KEYSTORE}" > "${RUNNER_TEMP}/alto.keystore"
+          {
+            echo "ALTO_KEYSTORE=${RUNNER_TEMP}/alto.keystore"
+            echo 'ALTO_KEY_ALIAS=alto'
+            echo 'ALTO_SELF_UPDATE=1'
+          } >> "${GITHUB_ENV}"
+      - name: Build the APK
+        run: npm run make:apk
+        env:
+          ALTO_KEYSTORE_PASSWORD: ${{ github.event_name == 'push' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          path: apps/mobile/dist/*.apk
           archive: false
           if-no-files-found: error
 

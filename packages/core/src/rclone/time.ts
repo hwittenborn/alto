@@ -21,9 +21,6 @@ export function parseRcloneTime(text: string): number {
   return time;
 }
 
-/** rclone's "modification times not supported" precision (100 years, in ns). */
-export const MODTIME_NOT_SUPPORTED_NS = 3_153_600_000_000_000_000;
-
 /**
  * Convert a backend's modtime precision (nanoseconds) into a comparison
  * tolerance in ms, or null when the backend can't keep modification times.

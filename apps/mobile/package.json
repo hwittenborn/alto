@@ -1,0 +1,44 @@
+{
+  "name": "@alto/mobile",
+  "version": "0.13.0",
+  "description": "Alto for Android",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "main": "index.ts",
+  "scripts": {
+    "start": "npm run icons && expo run:android",
+    "build:apk": "npm run icons && node scripts/build-apk.mjs",
+    "icons": "node scripts/render-icon.mjs && node scripts/render-logos.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@alto/core": "0.1.0",
+    "@alto/react": "0.1.0",
+    "@alto/sqlite": "0.1.0",
+    "@expo/material-symbols": "^0.1.1",
+    "@expo/ui": "~58.2.1",
+    "expo": "~58.1.5",
+    "expo-build-properties": "~58.0.12",
+    "expo-constants": "~58.0.16",
+    "expo-linking": "~58.0.18",
+    "expo-router": "~58.1.2",
+    "expo-sqlite": "~58.0.20",
+    "expo-status-bar": "~58.0.6",
+    "expo-system-ui": "~58.0.7",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-gesture-handler": "~3.3.0",
+    "react-native-reanimated": "4.7.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "react-native-worklets": "0.13.3",
+    "zustand": "^5.0.8"
+  },
+  "devDependencies": {
+    "@iconify-json/selfhst": "^1.2.26",
+    "@iconify-json/simple-icons": "^1.2.101",
+    "@types/react": "~19.3.0",
+    "sharp": "^0.35.5",
+    "typescript": "~6.0.3"
+  }
+}

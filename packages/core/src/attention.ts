@@ -4,6 +4,8 @@ import type { AltoState } from './state.ts';
 /** A desktop notification about a folder that needs the user. */
 export interface AttentionNotice {
   folderId: string;
+  /** `deletions` when it's only about deletions to confirm. */
+  kind: 'conflicts' | 'deletions';
   title: string;
   body: string;
 }
@@ -44,6 +46,7 @@ export class AttentionTracker {
       if (lines.length === 0) continue;
       notices.push({
         folderId: folder.id,
+        kind: conflicts.length === 0 ? 'deletions' : 'conflicts',
         title:
           conflicts.length === 0
             ? 'Confirm deletions'

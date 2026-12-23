@@ -1,11 +1,19 @@
 export { Alto, type AltoClient, type AltoOptions } from './alto.ts';
 export * from './attention.ts';
+export * from './combined-progress.ts';
 export * from './describe.ts';
 export * from './exclusions.ts';
 export * from './paths.ts';
 export type * from './platform.ts';
 export * from './providers.ts';
-export { RcloneClient, type RcloneClientOptions, RcloneError } from './rclone/client.ts';
+export {
+  delay,
+  errorText,
+  RcloneClient,
+  type RcloneClientOptions,
+  RcloneError,
+  rcloneErrorKind,
+} from './rclone/client.ts';
 export * from './rclone/time.ts';
 export type * from './rclone/types.ts';
 export * from './rpc.ts';

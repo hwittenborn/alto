@@ -4,10 +4,10 @@
  */
 
 import { baseName, formatLocalPath, formatRemotePath } from './paths.ts';
-import type { FolderView, OverallStatus } from './state.ts';
+import type { FolderView, OverallStatus, RemoteView } from './state.ts';
 import type { FolderProgress, TransferOp } from './sync/folder.ts';
 import type { SyncIssue } from './sync/issues.ts';
-import type { ConflictReason } from './sync/types.ts';
+import type { ConflictReason, ItemState } from './sync/types.ts';
 
 export type StatusIcon = 'awaiting' | 'syncing' | 'synced' | 'warning' | 'offline' | 'error' | 'paused';
 
@@ -89,6 +89,20 @@ export function progressFraction(progress: FolderProgress): number {
   );
 }
 
+/** What a folder is transferring, or null. */
+export function activeProgress({ runtime: { phase, progress } }: FolderView): FolderProgress | null {
+  return phase === 'syncing' && progress && progress.total > 0 ? progress : null;
+}
+
+export function isBusy({ runtime: { phase } }: FolderView): boolean {
+  return phase === 'checking' || phase === 'syncing';
+}
+
+/** How many things in these folders need the user, paused folders included. */
+export function countProblems(folders: FolderView[]): number {
+  return folders.reduce((n, { runtime }) => n + runtime.issues.length + (runtime.phase === 'error' ? 1 : 0), 0);
+}
+
 /** A folder's name: its local folder's. */
 function folderName(folder: FolderView): string {
   return baseName(folder.localPath) || folder.localPath;
@@ -120,11 +134,11 @@ export function overallStatus(folders: FolderView[]): OverallStatus {
   });
 
   if (folders.length === 0) return status('done', 'No folders are being synced.');
-  const busy = folders.filter((f) => f.runtime.phase === 'checking' || f.runtime.phase === 'syncing');
+  const busy = folders.filter(isBusy);
   if (busy.length === 1) return status('syncing', `Syncing '${folderName(busy[0]!)}'…`);
   if (busy.length > 1) return status('syncing', `Syncing ${busy.length} folders…`);
   if (active.length === 0) return status('paused', 'Syncing is paused.');
-  const problems = issues + folders.filter((f) => f.runtime.phase === 'error').length;
+  const problems = countProblems(folders);
   if (problems > 0) return status('warning', attentionText(problems), problems);
   const offline = [...new Set(active.filter((f) => f.runtime.phase === 'offline').map((f) => f.remote))];
   if (offline.length === 1) return status('offline', `Unable to connect to '${offline[0]}'.`);
@@ -133,16 +147,17 @@ export function overallStatus(folders: FolderView[]): OverallStatus {
   return status('done', 'All files are synced.');
 }
 
-/** "just now", "2 minutes ago". */
+/** "just now", "2 minutes ago". By hand, as Hermes (React Native) may not have `Intl.RelativeTimeFormat`. */
 export function timeAgo(timestamp: number, now = Date.now()): string {
+  const ago = (count: number, unit: string) => `${count} ${unit}${count === 1 ? '' : 's'} ago`;
   const seconds = Math.round((now - timestamp) / 1000);
-  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-  if (seconds < 45) return rtf.format(0, 'second').replace(/^now$/, 'just now');
+  if (seconds < 45) return 'just now';
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return rtf.format(-minutes, 'minute');
+  if (minutes < 60) return ago(minutes, 'minute');
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return rtf.format(-hours, 'hour');
-  return rtf.format(-Math.round(hours / 24), 'day');
+  if (hours < 24) return ago(hours, 'hour');
+  const days = Math.round(hours / 24);
+  return days === 1 ? 'yesterday' : ago(days, 'day');
 }
 
 /** "Last checked 2 minutes ago". */
@@ -172,11 +187,12 @@ export function folderTitle(folder: FolderView, homeDir: string): { local: strin
   return { local: formatLocalPath(folder.localPath, homeDir), remote: formatRemotePath(folder.remotePath) };
 }
 
-/** Title + subtitle for an issue row. */
+/** Title + subtitle for an issue row. `device` is what Alto runs on: "computer" or "phone". */
 export function describeIssue(
   issue: SyncIssue,
   folder: FolderView,
   homeDir: string,
+  device = 'computer',
 ): {
   title: string;
   subtitle: string;
@@ -191,13 +207,48 @@ export function describeIssue(
         title:
           issue.side === 'local'
             ? `${issue.count} files were deleted on the server`
-            : `${issue.count} files were deleted on this computer`,
+            : `${issue.count} files were deleted on this ${device}`,
         subtitle:
           issue.side === 'local'
-            ? 'Confirm before they are also deleted on this computer.'
+            ? `Confirm before they are also deleted on this ${device}.`
             : 'Confirm before they are also deleted on the server.',
       };
   }
+}
+
+/** What the dialog for an issue asks. */
+export function issueQuestion(issue: SyncIssue, device = 'computer'): { title: string; body: string } {
+  switch (issue.kind) {
+    case 'conflict':
+      return { title: 'Choose which version to keep', body: conflictText(issue.reason, baseName(issue.path)) };
+    case 'error':
+      return {
+        title: 'Dismiss error?',
+        body: `${issue.message}\n\nIt's shown again if it happens on the next sync.`,
+      };
+    case 'mass-deletion': {
+      const { side, count, total } = issue;
+      const [here, there] = side === 'local' ? [`this ${device}`, 'the server'] : ['the server', `this ${device}`];
+      return {
+        title: `Delete ${count} files on ${here}?`,
+        body: `${count} of ${total} synced files were deleted on ${there}. Delete them on ${here} as well, or restore them on ${there}?`,
+      };
+    }
+  }
+}
+
+/** One side of a conflict: "1.2 MB, modified Mar 4, 2026, 3:15 PM". */
+export function describeItem(item: ItemState | null): string {
+  if (!item) return 'Missing';
+  if (item.isDir) return 'Folder';
+  const when = new Date(item.mtime).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return `${formatBytes(item.size)}, modified ${when}`;
+}
+
+/** "9.4 GB of 15.0 GB used", as far as the server says. */
+export function usageText({ usage }: RemoteView): string | undefined {
+  if (usage?.used === undefined) return undefined;
+  return `${formatBytes(usage.used)}${usage.total ? ` of ${formatBytes(usage.total)}` : ''} used`;
 }
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];

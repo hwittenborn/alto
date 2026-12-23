@@ -3,7 +3,7 @@ import { EXCLUSION_FILE_NAME, Exclusions } from '../exclusions.ts';
 
 import { baseName, depth, formatLocalPath, isWithin, joinPath, parentPath, splitExtension } from '../paths.ts';
 import type { Platform } from '../platform.ts';
-import { type RcloneClient, RcloneError } from '../rclone/client.ts';
+import { errorText, type RcloneClient, RcloneError } from '../rclone/client.ts';
 import { parseRcloneTime, precisionToToleranceMs } from '../rclone/time.ts';
 import type { RcloneListItem } from '../rclone/types.ts';
 import type { AltoStorage, FolderRecord } from '../storage.ts';
@@ -136,16 +136,13 @@ function deletionsOn(actions: PlanAction[], side: Side): DeletedItem[] {
     .flatMap((a) => [a, ...(a.contents ?? [])]);
 }
 
-function errorMessage(err: unknown): string {
-  if (err instanceof RcloneError) return err.message;
-  if (err instanceof Error) return err.message;
-  return String(err);
-}
+/** Checks over sooner than this (in ms) aren't shown: most find nothing, and would only flicker. */
+const SHOW_CHECK_AFTER = 1000;
 
 /** Transient failures that resolve themselves on the next cycle; not worth showing. */
 function isTransient(err: unknown): boolean {
   return /source file is being updated|can't copy - source file is being updated|file changed as we read it/i.test(
-    errorMessage(err),
+    errorText(err),
   );
 }
 
@@ -348,9 +345,16 @@ export class SyncFolder {
   private async runCycle(scope?: string[]): Promise<void> {
     if (this.destroyed || this.record.paused) return;
     this.cycleRunning = true;
+    const { signal } = this;
+    const showCheck = setTimeout(() => {
+      if (!signal.aborted && this.runtime.phase !== 'syncing') {
+        this.update({ phase: 'checking', message: null, progress: null });
+      }
+    }, SHOW_CHECK_AFTER);
     try {
       await this.cycle(scope);
     } finally {
+      clearTimeout(showCheck);
       this.cycleRunning = false;
     }
   }
@@ -358,7 +362,6 @@ export class SyncFolder {
   private async cycle(scope?: string[]): Promise<void> {
     this.needsResync = false;
     this.settling = [];
-    this.update({ phase: 'checking', message: null, progress: null });
 
     const cycleIssues = new Map<string, SyncIssue>();
     const now = Date.now();
@@ -429,6 +432,7 @@ export class SyncFolder {
         exclusions,
         mtimeTolerance: tolerance,
         remoteCaseInsensitive: info.caseInsensitive,
+        localCaseInsensitive: localFs.caseInsensitive,
       });
 
       // Guard against propagating a mass deletion (wrong folder emptied,
@@ -487,7 +491,7 @@ export class SyncFolder {
       if (err instanceof RcloneError && err.isConnectivity) {
         this.update({ phase: 'offline', message: err.message, progress: null });
       } else {
-        this.update({ phase: 'error', message: errorMessage(err), progress: null });
+        this.update({ phase: 'error', message: errorText(err), progress: null });
       }
     }
   }
@@ -567,6 +571,7 @@ export class SyncFolder {
       exclusions: await this.readExclusions(),
       mtimeTolerance: tolerance,
       remoteCaseInsensitive: info.caseInsensitive,
+      localCaseInsensitive: this.deps.platform.localFs.caseInsensitive,
       only: scope,
     });
     const totalFiles = countBaselineFiles(baseline) - (baseline.get(EXCLUSION_FILE_NAME)?.isDir === false ? 1 : 0);
@@ -659,7 +664,7 @@ export class SyncFolder {
         if (isTransient(err)) {
           this.needsResync = true;
         } else {
-          pushError(path, errorMessage(err));
+          pushError(path, errorText(err));
         }
       } finally {
         end(path);

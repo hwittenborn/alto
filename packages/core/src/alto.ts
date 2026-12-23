@@ -1,4 +1,5 @@
 import { nanoid } from 'nanoid/non-secure';
+import { shallow } from 'zustand/shallow';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { overallStatus } from './describe.ts';
 import { EXCLUSION_FILE_NAME, parseExclusionFile, serializeExclusionFile } from './exclusions.ts';
@@ -11,11 +12,10 @@ import {
   describeAccount,
   detectProvider,
   getProvider,
-  type ProviderId,
   type RcloneRemoteConfig,
   signsInWithBrowser,
 } from './providers.ts';
-import type { RcloneClient } from './rclone/client.ts';
+import { delay, errorText, type RcloneClient, rcloneErrorKind, type RcloneErrorKind } from './rclone/client.ts';
 import type { RcloneConfigOut } from './rclone/types.ts';
 import {
   type ActionError,
@@ -23,7 +23,6 @@ import {
   type AddFolderInput,
   type AltoApi,
   type AltoState,
-  type BrowserLoginInput,
   type CreateRemoteInput,
   type FolderView,
   initialState,
@@ -31,24 +30,12 @@ import {
   type RemoteView,
 } from './state.ts';
 import { type AltoConfig, type AltoStorage, emptyConfig, type FolderRecord } from './storage.ts';
-import { SyncEngine } from './sync/engine.ts';
+import { SyncEngine, type SyncEngineOptions } from './sync/engine.ts';
 import type { ConflictChoice, ConflictResolution } from './sync/folder.ts';
 import type { ItemState, Side } from './sync/types.ts';
 import { validateLoginForm } from './validation.ts';
 
-export interface AltoOptions {
-  rclone: RcloneClient;
-  storage: AltoStorage;
-  platform: Platform;
-  /** Remote poll interval in ms (default 30 s). */
-  pollInterval?: number;
-  /** Delay before syncing after a local change, in ms (default 0.5 s). */
-  debounce?: number;
-  transferConcurrency?: number;
-  folderConcurrency?: number;
-  /** Start syncing automatically after `start()`. Default true (tests drive cycles by hand). */
-  autoSync?: boolean;
-}
+export type AltoOptions = Omit<SyncEngineOptions, 'onChange'>;
 
 /** Everything a UI needs: commands plus an observable state store. */
 export interface AltoClient extends AltoApi {
@@ -59,45 +46,21 @@ const fail = (
   code: string,
   message: string,
   extra: { body?: string; detail?: string } = {},
-): { ok: false; error: ActionError } => {
-  const error: ActionError = { code, message };
-  if (extra.body !== undefined) error.body = extra.body;
-  if (extra.detail !== undefined) error.detail = extra.detail;
-  return { ok: false, error };
+): { ok: false; error: ActionError } => ({ ok: false, error: { code, message, ...extra } });
+
+const LOGIN_ERRORS: Record<RcloneErrorKind, string> = {
+  tls: 'Unable to set up a secure connection to the server. Check that its certificate is valid and try again.',
+  connect: 'Unable to connect to the server. Check your internet connection and try again.',
+  // The server answered, but there's nothing at the URL (e.g. a Nextcloud
+  // URL pointing at the wrong server or path).
+  'not-found': "The server was reached, but its files weren't found there. Check the server URL and try again.",
+  '2fa': 'A 2FA code is required to log in to this account. Provide one and try again.',
+  auth: 'Unable to authenticate to the server. Check your login credentials and try again.',
 };
 
-const TLS_MESSAGE =
-  'Unable to set up a secure connection to the server. Check that its certificate is valid and try again.';
-
-/** Map an rclone login failure onto a friendly explanation. */
-function loginError(err: unknown): ActionError {
-  const text = err instanceof Error ? err.message : String(err);
-  let message: string;
-  let code = 'auth';
-  if (/x509|certificate|\btls\b/i.test(text)) {
-    code = 'tls';
-    message = TLS_MESSAGE;
-  } else if (
-    /name resolution|no such host|connection refused|dial tcp|network is unreachable|i\/o timeout/i.test(text)
-  ) {
-    code = 'connect';
-    message = 'Unable to connect to the server. Check your internet connection and try again.';
-  } else if (/directory not found|404 not found/i.test(text)) {
-    // The server answered, but there's nothing at the URL (e.g. a Nextcloud
-    // URL pointing at the wrong server or path).
-    code = 'not-found';
-    message = "The server was reached, but its files weren't found there. Check the server URL and try again.";
-  } else if (/2FA|two.?factor/i.test(text)) {
-    code = '2fa';
-    message = 'A 2FA code is required to log in to this account. Provide one and try again.';
-  } else {
-    message = 'Unable to authenticate to the server. Check your login credentials and try again.';
-  }
-  return { code, message, detail: text };
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+/** The views, with the previous object for each that didn't change: screens only draw those that did. */
+function keepUnchanged<T extends object>(previous: T[], next: T[]): T[] {
+  return next.map((view) => previous.find((p) => shallow(p, view)) ?? view);
 }
 
 /**
@@ -107,7 +70,7 @@ function delay(ms: number): Promise<void> {
  * It runs anywhere JavaScript and an rclone rc endpoint are available: the
  * Electron main process today, a React Native JS thread tomorrow.
  */
-export class Alto implements AltoClient {
+export class Alto {
   readonly store: StoreApi<AltoState>;
   readonly engine: SyncEngine;
   private readonly rclone: RcloneClient;
@@ -119,26 +82,15 @@ export class Alto implements AltoClient {
   private readonly logins = new Map<string, LoginView & { abort: AbortController }>();
   private notifyScheduled = false;
   private started = false;
-  private readonly autoSync: boolean;
 
   constructor(options: AltoOptions) {
     this.rclone = options.rclone;
     this.storage = options.storage;
     this.platform = options.platform;
-    this.autoSync = options.autoSync ?? true;
     this.store = createStore<AltoState>(() =>
       initialState(options.platform.localFs.homeDir, options.platform.hostName),
     );
-    this.engine = new SyncEngine({
-      rclone: options.rclone,
-      storage: options.storage,
-      platform: options.platform,
-      pollInterval: options.pollInterval,
-      debounce: options.debounce,
-      transferConcurrency: options.transferConcurrency,
-      folderConcurrency: options.folderConcurrency,
-      onChange: () => this.scheduleNotify(),
-    });
+    this.engine = new SyncEngine({ ...options, onChange: () => this.scheduleNotify() });
   }
 
   private log(level: 'debug' | 'info' | 'warn' | 'error', message: string, ...data: unknown[]) {
@@ -156,18 +108,33 @@ export class Alto implements AltoClient {
       this.config = await this.storage.loadConfig();
       await this.refreshRemotes();
       for (const folder of this.config.folders) this.engine.add({ ...folder });
-      this.setState({ ready: true, rcloneVersion: version.version, error: null });
-      if (this.autoSync) this.engine.start();
-      this.notify();
+      if (this.store.getState().held === null) this.engine.start();
+      // All at once: ready without the accounts would look like there are none.
+      this.notify({ ready: true, rcloneVersion: version.version, error: null });
       for (const remote of this.config.remotes) void this.refreshRemoteUsage(remote.name);
     } catch (err) {
       this.log('error', 'Failed to start', err);
       this.setState({
         ready: false,
-        error: err instanceof Error ? err.message : String(err),
+        error: errorText(err),
       });
       throw err;
     }
+  }
+
+  /**
+   * Hold off syncing, with the reason to show ("Waiting for Wi-Fi"), or carry
+   * on with null. Everything else keeps working. Can be called before `start()`.
+   */
+  async setHeld(held: string | null): Promise<void> {
+    const before = this.store.getState();
+    if (before.held === held) return;
+    this.setState({ held });
+    // Only another reason: it was held off already.
+    if (!before.ready || (before.held !== null && held !== null)) return;
+    if (held === null) this.engine.start();
+    else await this.engine.stop();
+    this.notify();
   }
 
   async stop(): Promise<void> {
@@ -185,8 +152,7 @@ export class Alto implements AltoClient {
     if (this.notifyScheduled) return;
     this.notifyScheduled = true;
     setTimeout(() => {
-      this.notifyScheduled = false;
-      this.notify();
+      if (this.notifyScheduled) this.notify();
     }, 50);
   }
 
@@ -194,7 +160,8 @@ export class Alto implements AltoClient {
     this.store.setState({ ...partial, revision: this.store.getState().revision + 1 });
   }
 
-  private notify(): void {
+  private notify(extra: Partial<Omit<AltoState, 'revision'>> = {}): void {
+    this.notifyScheduled = false;
     const remotes: RemoteView[] = this.config.remotes.map((r) => {
       const cfg = this.remoteConfigs.get(r.name) ?? {};
       return {
@@ -218,7 +185,14 @@ export class Alto implements AltoClient {
       };
     });
     const logins = [...this.logins.values()].map(({ abort: _abort, ...view }) => view);
-    this.setState({ remotes, folders, logins, overall: overallStatus(folders) });
+    const previous = this.store.getState();
+    this.setState({
+      ...extra,
+      remotes: keepUnchanged(previous.remotes, remotes),
+      folders: keepUnchanged(previous.folders, folders),
+      logins,
+      overall: overallStatus(folders),
+    });
   }
 
   // --- remotes ---------------------------------------------------------------
@@ -253,134 +227,94 @@ export class Alto implements AltoClient {
     if (changed) await this.saveConfig();
   }
 
-  private existingRemoteNames(): string[] {
-    return [...this.remoteConfigs.keys()];
-  }
-
-  private async verifyLogin(name: string): Promise<void> {
-    await this.rclone.stat(`${name}:`, '', { noMimeType: true });
-  }
-
-  private async addRemoteRecord(name: string, provider: ProviderId): Promise<void> {
-    await this.rclone.clearFsCache().catch(() => {});
-    await this.refreshRemotes();
-    const record = this.config.remotes.find((r) => r.name === name);
-    if (record) record.provider = provider;
-    await this.saveConfig();
-    this.notify();
-    void this.refreshRemoteUsage(name);
-  }
-
+  /** Log in, in the browser where the provider asks for that. Progress is reported in `state.logins`. */
   async createRemote(input: CreateRemoteInput): Promise<ActionResult<{ name: string }>> {
-    if (signsInWithBrowser(input.provider, input.values)) {
-      return this.loginWithBrowser(input);
-    }
-    const name = input.name.trim();
-    const validation = validateLoginForm(input.provider, name, input.values, this.existingRemoteNames());
-    if (!validation.valid) {
-      const first = Object.values(validation.errors)[0] ?? '';
-      return fail('invalid', 'Unable to log in', { body: first });
-    }
-
-    const cfg = buildRemoteConfig(input.provider, input.values);
-    try {
-      await this.rclone.createRemote(name, cfg.type, cfg.parameters, {
-        obscure: cfg.obscure,
-        nonInteractive: true,
-      });
-      await this.rclone.clearFsCache().catch(() => {});
-      await this.verifyLogin(name);
-    } catch (err) {
-      await this.rclone.deleteRemote(name).catch(() => {});
-      await this.rclone.clearFsCache().catch(() => {});
-      const error = loginError(err);
-      if (input.provider === 'jottacloud' && error.code === 'auth') {
-        // Each token is good for one login, so a token that was used before
-        // (or has expired) is turned down.
-        error.message =
-          'The personal login token wasn’t accepted. Tokens only work once, so generate a new one and try again.';
-      }
-      return fail(error.code, 'Unable to log in', { body: error.message, detail: error.detail });
-    }
-
-    await this.addRemoteRecord(name, input.provider);
-    return { ok: true, value: { name } };
-  }
-
-  async loginWithBrowser(input: BrowserLoginInput): Promise<ActionResult<{ name: string }>> {
     const provider = getProvider(input.provider);
     const name = input.name.trim();
-    const values = input.values ?? {};
-    const validation = validateLoginForm(input.provider, name, values, this.existingRemoteNames());
-    if (!validation.valid) {
-      const first = Object.values(validation.errors)[0] ?? '';
-      return fail('invalid', 'Unable to log in', { body: first });
-    }
-    if (
-      [...this.logins.values()].some(
-        (l) => l.status === 'starting' || l.status === 'waiting' || l.status === 'verifying',
-      )
-    ) {
+    const { valid, errors } = validateLoginForm(input.provider, name, input.values, [...this.remoteConfigs.keys()]);
+    if (!valid) return fail('invalid', 'Unable to log in', { body: Object.values(errors)[0] ?? '' });
+    if ([...this.logins.values()].some((l) => l.status !== 'cancelled' || l.name === name)) {
       return fail('busy', 'Another login is already in progress.');
     }
 
+    const browser = signsInWithBrowser(input.provider, input.values);
+    const cfg = buildRemoteConfig(input.provider, input.values);
     const abort = new AbortController();
+    const { signal } = abort;
     const login: LoginView & { abort: AbortController } = {
       name,
       provider: input.provider,
-      status: 'starting',
+      status: browser ? 'starting' : 'verifying',
       authUrl: null,
-      error: null,
       abort,
     };
     this.logins.set(name, login);
-    const set = (patch: Partial<LoginView>) => {
-      Object.assign(login, patch);
-      this.notify();
-    };
-    set({});
+    this.notify();
 
-    const cfg = buildRemoteConfig(input.provider, values);
+    try {
+      if (browser) {
+        await this.signInWithBrowser(login, cfg, provider.configQuestions ?? []);
+        login.status = 'verifying';
+        this.notify();
+      } else {
+        const opt = { obscure: cfg.obscure, nonInteractive: true };
+        await this.rclone.createRemote(name, cfg.type, cfg.parameters, opt, { signal });
+      }
+      await this.rclone.clearFsCache().catch(() => {});
+      await this.rclone.stat(`${name}:`, '', { noMimeType: true }, { signal });
+      if (signal.aborted) throw new Error('cancelled');
+    } catch (err) {
+      if (browser) await this.rclone.oauthStop().catch(() => {});
+      await this.rclone.deleteRemote(name).catch(() => {});
+      await this.rclone.clearFsCache().catch(() => {});
+      this.logins.delete(name);
+      this.notify();
+      if (signal.aborted) return fail('cancelled', 'Login cancelled.');
+      const detail = errorText(err);
+      if (browser) return fail('auth', `There was an issue authenticating to ${provider.label}`, { detail });
+      const code = rcloneErrorKind(detail) ?? 'auth';
+      const body =
+        input.provider === 'jottacloud' && code === 'auth'
+          ? // Each token is good for one login, so a token that was used before
+            // (or has expired) is turned down.
+            'The personal login token wasn’t accepted. Tokens only work once, so generate a new one and try again.'
+          : LOGIN_ERRORS[code];
+      return fail(code, 'Unable to log in', { body, detail });
+    }
+
+    // Before the account shows up: from here on there's nothing left to cancel.
+    this.logins.delete(name);
+    await this.refreshRemotes();
+    this.notify();
+    void this.refreshRemoteUsage(name);
+    return { ok: true, value: { name } };
+  }
+
+  /** Create the remote, sending the user to the provider's page in between. */
+  private async signInWithBrowser(
+    login: LoginView & { abort: AbortController },
+    cfg: RcloneRemoteConfig,
+    questions: readonly string[],
+  ): Promise<void> {
+    const { signal } = login.abort;
+    if (this.platform.signInPage) cfg.parameters.config_template = this.platform.signInPage;
     let finished = false;
-    const job = this.runRemoteConfig(name, cfg, provider.configQuestions ?? [], abort.signal).finally(() => {
+    const job = this.runRemoteConfig(login.name, cfg, questions, signal).finally(() => {
       finished = true;
     });
     job.catch(() => {});
-
-    try {
-      // Wait for rclone's OAuth server to come up, then send the user to it.
-      while (!finished && !abort.signal.aborted) {
-        const status = await this.rclone.oauthStatus().catch(() => ({ status: undefined, authUrl: undefined }));
-        if (status.status === 'running' && status.authUrl) {
-          set({ status: 'waiting', authUrl: status.authUrl });
-          await this.platform.openAuthUrl(status.authUrl, input.provider);
-          break;
-        }
-        await delay(300);
-      }
-      await job;
-      if (abort.signal.aborted) throw new Error('cancelled');
-      set({ status: 'verifying' });
-      await this.rclone.clearFsCache().catch(() => {});
-      await this.verifyLogin(name);
-    } catch (err) {
-      await this.rclone.oauthStop().catch(() => {});
-      await this.rclone.deleteRemote(name).catch(() => {});
-      await this.rclone.clearFsCache().catch(() => {});
-      if (abort.signal.aborted) {
-        this.logins.delete(name);
+    // Wait for rclone's OAuth server to come up, then send the user to it.
+    while (!finished && !signal.aborted) {
+      const status = await this.rclone.oauthStatus().catch(() => null);
+      if (status?.status === 'running' && status.authUrl && !signal.aborted) {
+        Object.assign(login, { status: 'waiting', authUrl: status.authUrl });
         this.notify();
-        return fail('cancelled', 'Login cancelled.');
+        await this.platform.openAuthUrl(status.authUrl, login.provider);
+        break;
       }
-      const message = err instanceof Error ? err.message : String(err);
-      this.logins.delete(name);
-      this.notify();
-      return fail('auth', `There was an issue authenticating to ${provider.label}`, { detail: message });
+      await delay(300);
     }
-
-    this.logins.delete(name);
-    await this.addRemoteRecord(name, input.provider);
-    return { ok: true, value: { name } };
+    await job;
   }
 
   /**
@@ -418,8 +352,9 @@ export class Alto implements AltoClient {
     }
   }
 
-  async cancelLogin(name: string): Promise<void> {
-    const login = this.logins.get(name);
+  /** Cancel the login that's going on, if there is one. */
+  async cancelLogin(): Promise<void> {
+    const login = [...this.logins.values()].find((l) => l.status !== 'cancelled');
     if (!login) return;
     login.status = 'cancelled';
     login.abort.abort();
@@ -451,28 +386,38 @@ export class Alto implements AltoClient {
     this.scheduleNotify();
   }
 
-  async listRemoteFolders(remote: string, path: string): Promise<string[]> {
+  /** Where folders are picked: an account, or this device's home folder for null. */
+  private root(remote: string | null): string {
+    return remote === null ? this.platform.localFs.homeDir : `${remote}:`;
+  }
+
+  /** Names of the folders directly inside `path` on a remote, or on this device for null (without hidden ones). */
+  async listFolders(remote: string | null, path: string): Promise<string[]> {
     try {
-      const items = await this.rclone.list(`${remote}:`, normalizeRemotePath(path), {
+      const items = await this.rclone.list(this.root(remote), normalizeRemotePath(path), {
         dirsOnly: true,
         noMimeType: true,
         noModTime: true,
       });
-      return items.map((i) => i.Name).sort((a, b) => a.localeCompare(b));
+      return items
+        .map((i) => i.Name)
+        .filter((name) => remote !== null || !name.startsWith('.'))
+        .sort((a, b) => a.localeCompare(b));
     } catch {
       return [];
     }
   }
 
-  async createRemoteFolder(remote: string, path: string): Promise<ActionResult<{ path: string }>> {
+  /** Make a folder on a remote, or on this device for null, and the folders above it that don't exist yet. */
+  async createFolder(remote: string | null, path: string): Promise<ActionResult<{ path: string }>> {
     const folder = normalizeRemotePath(path);
     const name = baseName(folder);
     if (name === '' || name === '.' || name === '..') return fail('invalid', 'Enter a name for the folder');
     try {
-      await this.rclone.mkdir(`${remote}:`, folder);
+      await this.rclone.mkdir(this.root(remote), folder);
     } catch (err) {
-      return fail('remote-mkdir', `Unable to create '/${folder}'`, {
-        detail: err instanceof Error ? err.message : String(err),
+      return fail('mkdir', `Unable to create '${remote === null ? name : `/${folder}`}'`, {
+        detail: errorText(err),
       });
     }
     return { ok: true, value: { path: folder } };
@@ -528,7 +473,7 @@ export class Alto implements AltoClient {
       }
     } catch (err) {
       return fail('remote-check', 'Unable to check the remote folder', {
-        detail: err instanceof Error ? err.message : String(err),
+        detail: errorText(err),
       });
     }
 
@@ -611,7 +556,7 @@ export class Alto implements AltoClient {
       return { ok: true, value: result };
     } catch (err) {
       return fail('resolve', `Unable to resolve the conflict for '${path}'.`, {
-        detail: err instanceof Error ? err.message : String(err),
+        detail: errorText(err),
       });
     }
   }
@@ -626,6 +571,7 @@ export class Alto implements AltoClient {
     else this.engine.syncAll();
   }
 
+  /** Sync every folder of one remote. */
   async syncRemote(name: string): Promise<void> {
     this.engine.syncAll(name);
   }
