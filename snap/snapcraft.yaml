@@ -25,9 +25,9 @@ grade: stable
 confinement: strict
 adopt-info: alto
 
-# Alto's Electron fork is only built for linux-x64 so far.
 platforms:
   amd64:
+  arm64:
 
 apps:
   alto:
@@ -55,7 +55,9 @@ parts:
     # The app as Forge packages it (Electron, Alto and the bundled rclone).
     # CI runs `npm run make` before snapcraft.
     plugin: dump
-    source: apps/desktop/out/Alto-linux-x64
+    source:
+      - on amd64: apps/desktop/out/Alto-linux-x64
+      - on arm64: apps/desktop/out/Alto-linux-arm64
     organize:
       '*': opt/alto/
     override-build: |
