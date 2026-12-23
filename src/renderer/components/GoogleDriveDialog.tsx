@@ -48,7 +48,7 @@ function ProjectPage({
   // The dialog focuses its first button when it opens, which only explains things.
   const open = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    const frame = requestAnimationFrame(() => open.current?.focus());
+    const frame = requestAnimationFrame(() => open.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
   }, []);
   const openSetup = () => {
@@ -102,7 +102,7 @@ function ProjectPage({
           <AdwPreferencesGroup>
             <AdwActionRow
               title="Click Open Google below"
-              subtitle="Use the same Google account. If a terms pop-up appears, tick the box and click Agree and continue."
+              subtitle="Use the same Google account. If you’re asked to accept the Terms of Service, tick the box and click Agree and continue."
               prefixWidget={<GtkLabel className="heading" label="1" />}
               tabIndex={-1}
             />
