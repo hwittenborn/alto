@@ -7,6 +7,7 @@ import {
   googleProjectError,
   parseGoogleClientFile,
   usesSharedGoogleClient,
+  GOOGLE_PROJECT_WAIT,
 } from './google-project.ts';
 
 import { baseName, formatLocalPath, isWithin, joinPath, normalizeLocalPath, normalizeRemotePath } from './paths.ts';
@@ -49,6 +50,8 @@ export interface AltoOptions {
   debounce?: number;
   transferConcurrency?: number;
   folderConcurrency?: number;
+  /** How long to wait for Google to make a new project usable, and how often to ask, in ms. */
+  googleProjectWait?: { timeout: number; interval: number };
   /** Start syncing automatically after `start()`. Default true (tests drive cycles by hand). */
   autoSync?: boolean;
 }
@@ -125,12 +128,14 @@ export class Alto implements AltoClient {
   private notifyScheduled = false;
   private started = false;
   private readonly autoSync: boolean;
+  private readonly googleProjectWait: { timeout: number; interval: number };
 
   constructor(options: AltoOptions) {
     this.rclone = options.rclone;
     this.storage = options.storage;
     this.platform = options.platform;
     this.autoSync = options.autoSync ?? true;
+    this.googleProjectWait = options.googleProjectWait ?? GOOGLE_PROJECT_WAIT;
     this.store = createStore<AltoState>(() =>
       initialState(options.platform.localFs.homeDir, options.platform.hostName),
     );
@@ -497,14 +502,29 @@ export class Alto implements AltoClient {
       this.engine.forgetRemoteInfo(remote);
     };
     await tryProject(project);
+    const wait = this.googleProjectWait;
+    const deadline = Date.now() + wait.timeout;
+    // Google turns a project that was only just made down the same way for up
+    // to a few minutes: keep asking for a while before believing it.
+    const ask = async () => {
+      for (;;) {
+        try {
+          return await this.rclone.about(`${remote}:`);
+        } catch (err) {
+          const refused = googleProjectError(err instanceof Error ? err.message : String(err)) !== null;
+          if (!refused || Date.now() + wait.interval > deadline || !this.config.remotes.includes(record)) throw err;
+          await delay(wait.interval);
+        }
+      }
+    };
     let about;
     try {
-      about = await this.rclone.about(`${remote}:`);
+      about = await ask();
     } catch (err) {
       await tryProject(previous);
       const detail = err instanceof Error ? err.message : String(err);
       const body = googleProjectError(detail) ?? 'Check your internet connection and try again.';
-      return fail('google-project', 'Unable to use that Google Cloud project', { body, detail });
+      return fail('google-project', 'That Didn’t Work', { body, detail });
     }
 
     record.googleProject = project;

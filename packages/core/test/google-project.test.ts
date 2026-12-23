@@ -131,7 +131,13 @@ describe('Google Drive accounts', () => {
       'operations/about': about,
       'operations/stat': () => ({ item: { IsDir: true } }),
     });
-    const alto = new Alto({ rclone: rclone.client, storage, platform, autoSync: false });
+    const alto = new Alto({
+      rclone: rclone.client,
+      storage,
+      platform,
+      autoSync: false,
+      googleProjectWait: { timeout: 60, interval: 10 },
+    });
     await alto.start();
     return { alto, storage, ...rclone };
   }
@@ -179,6 +185,29 @@ describe('Google Drive accounts', () => {
     await restarted.listRemoteFolders('Drive', '');
     expect(headersOf(again.calls.at(-1))).toEqual(header);
     await restarted.stop();
+  });
+
+  it('ask again while Google gets a new project ready', async () => {
+    let asked = 0;
+    const { alto, storage } = await setup({ type: 'drive', client_id: ALTO_CLIENT }, () => {
+      if (++asked < 3) throw new Error(USER_PROJECT_DENIED);
+      return { total: 100 };
+    });
+    expect(await alto.setGoogleProject('Drive', clientFile('academic-torch-518605-v8'))).toMatchObject({ ok: true });
+    expect(asked).toBe(3);
+    expect((await storage.loadConfig()).remotes[0]!.googleProject).toBe('academic-torch-518605-v8');
+    await alto.stop();
+  });
+
+  it("don't ask again after an error that isn't about the project", async () => {
+    let asked = 0;
+    const { alto } = await setup({ type: 'drive', client_id: ALTO_CLIENT }, () => {
+      asked++;
+      throw new Error('dial tcp: no such host');
+    });
+    expect(await alto.setGoogleProject('Drive', clientFile('academic-torch-518605-v8'))).toMatchObject({ ok: false });
+    expect(asked).toBe(1);
+    await alto.stop();
   });
 
   it('keep waiting when Google turns the project down', async () => {

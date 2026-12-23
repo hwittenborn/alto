@@ -34,11 +34,12 @@ function Page({ current, children }: { current: boolean; children: ReactNode }) 
 
 /** Making the Google Cloud project: opening Google's setup, then waiting for the file it downloads. */
 function ProjectPage({
-  account,
+  signedInHere,
   checking,
   onChooseFile,
 }: {
-  account: string | null;
+  /** Whether they have just signed in, rather than had the account all along. */
+  signedInHere: boolean;
   checking: boolean;
   onChooseFile(): void;
 }) {
@@ -53,32 +54,35 @@ function ProjectPage({
         <GtkBox orientation="vertical" spacing={18} valign="center" className="alto-dialog-content">
           <GtkBox orientation="vertical" spacing={12}>
             <ProviderAvatar provider="gdrive" size={48} />
-            <GtkLabel className="title-1" label="One-Time Setup" wrap justify="center" />
+            <GtkLabel
+              className="title-1"
+              label={signedInHere ? 'One More Step' : 'Google Drive Needs One More Step'}
+              wrap
+              justify="center"
+            />
             <GtkLabel
               wrap
               justify="center"
-              label={
-                'Google limits how much each app can use Google Drive. With a free Google Cloud project of your ' +
-                'own, other people using Alto can’t slow your syncing down.'
-              }
+              label="Google limits how much all Alto users can sync together. This gives you your own limit, for free."
             />
           </GtkBox>
           {/* Only to read, so focus goes to the button. */}
           <AdwPreferencesGroup>
             <AdwActionRow
-              title="Open Google’s setup"
-              subtitle={account ? `Sign in as ${account}` : 'Use the account you added to Alto'}
+              title="Click Open Google below"
+              subtitle="Use the same Google account. If Google Cloud welcomes you, agree to the terms."
               prefixWidget={<GtkLabel className="heading" label="1" />}
               tabIndex={-1}
             />
             <AdwActionRow
-              title="Agree to the terms and click Continue"
+              title="Tick the bottom box, then click Continue"
+              subtitle="Ignore any free trial offers. You don’t need a credit card."
               prefixWidget={<GtkLabel className="heading" label="2" />}
               tabIndex={-1}
             />
             <AdwActionRow
               title="Click Download JSON"
-              subtitle="Alto picks up the file and does the rest"
+              subtitle="That’s it. Alto does the rest."
               prefixWidget={<GtkLabel className="heading" label="3" />}
               tabIndex={-1}
             />
@@ -89,7 +93,9 @@ function ProjectPage({
                 <GtkSpinner spinning valign="center" />
                 <GtkLabel
                   className="dim-label"
-                  label={checking ? 'Checking with Google…' : 'Waiting for the file from Google…'}
+                  label={
+                    checking ? 'Checking with Google. This can take a minute…' : 'Waiting for the file from Google…'
+                  }
                 />
               </GtkBox>
               <GtkButton className="pill" label="Open Google Again" disabled={checking} onClicked={openSetup} />
@@ -99,7 +105,7 @@ function ProjectPage({
             <GtkButton
               className="pill suggested-action"
               halign="center"
-              label="Open Google Setup"
+              label="Open Google"
               onClicked={openSetup}
               data-action="google-setup"
             />
@@ -175,7 +181,6 @@ export function GoogleDriveDialog({
   const closedRef = useRef(closed);
   const target = held ?? remote;
   const shown = useRetained(target);
-  const account = useAltoState((s) => s.remotes.find((r) => r.name === shown)?.account ?? null);
   const hasFolders = useAltoState((s) => s.folders.some((f) => f.remote === shown));
   // Kept until the dialog has animated out: whether it started with signing
   // in, and whether it got to the project.
@@ -198,11 +203,18 @@ export function GoogleDriveDialog({
     setHeld(name);
     setChecking(true);
     const result = await alto.setGoogleProject(name, text);
-    setChecking(false);
     if (result.ok && !closedRef.current) {
-      setFinished(true);
+      // Someone who has just signed in goes on to their account.
+      if (signedInHere) {
+        toast(`${name} is set up`);
+        setClosed(true);
+      } else {
+        setChecking(false);
+        setFinished(true);
+      }
       return;
     }
+    setChecking(false);
     setHeld(null);
     if (result.ok) toast(`${name} is set up`);
     else setFailure(result.error);
@@ -234,7 +246,7 @@ export function GoogleDriveDialog({
   ) : (
     <ProjectPage
       key={shown ?? ''}
-      account={account}
+      signedInHere={signedInHere}
       checking={checking}
       onChooseFile={() => void host.chooseGoogleClientFile().then(use)}
     />
@@ -250,6 +262,7 @@ export function GoogleDriveDialog({
         onHidden={() => {
           setClosed(false);
           setHeld(null);
+          if (finished || signedInHere) setChecking(false);
           setFinished(false);
           setSignedInHere(false);
           setAtProject(false);

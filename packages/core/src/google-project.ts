@@ -51,10 +51,13 @@ export function usesSharedGoogleClient(cfg: Record<string, string>): boolean {
 /** A friendly explanation of why Google turned down a project, or null when the error is about something else. */
 export function googleProjectError(text: string): string | null {
   if (/SERVICE_DISABLED|accessNotConfigured|API has not been used in project/i.test(text)) {
-    return 'Google Drive isn’t turned on in that project. Set it up again with the link Alto opens.';
+    return 'Google Drive isn’t turned on there. Click Open Google Again and download a new file.';
   }
   if (/USER_PROJECT_DENIED|required permission to use project|serviceUsageConsumer/i.test(text)) {
-    return 'That project belongs to a different Google account. Set it up while signed in to the account you added to Alto.';
+    return 'That file may be from a different Google account than the one you added to Alto. If you only just downloaded it, wait a few minutes and choose it again.';
   }
   return null;
 }
+
+/** How long Google may take to let an account use a project it just made, and how often to ask. */
+export const GOOGLE_PROJECT_WAIT = { timeout: 120_000, interval: 5_000 };
