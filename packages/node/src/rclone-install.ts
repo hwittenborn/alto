@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { access, chmod, constants, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import extract from 'extract-zip';
+import { unzipSync } from 'fflate';
 
 /** The rclone release Alto runs. The build downloads it and bundles it with the app (forge.config.ts). */
 export const RCLONE_VERSION = 'v1.75.2';
@@ -109,14 +109,18 @@ export async function installRclone(options: RcloneInstallOptions): Promise<stri
   if (actual !== expected.toLowerCase())
     throw new Error(`The download of ${release}.zip is damaged (its checksum doesn't match).`);
 
-  // Unpacked next to the binary, so moving it in place is a rename.
+  // Only the binary is unpacked, in memory, so nothing else in the archive (like
+  // a symbolic link) reaches the disk.
+  const entry = `${release}/rclone`;
+  const content = unzipSync(archive, { filter: (file) => file.name === entry })[entry];
+  if (!content) throw new Error(`${release}.zip doesn't contain rclone.`);
+
+  // Written next to the binary, so moving it in place is a rename.
   await mkdir(dir, { recursive: true });
   const work = await mkdtemp(path.join(dir, '.install-'));
   try {
-    const zip = path.join(work, `${release}.zip`);
-    await writeFile(zip, archive);
-    await extract(zip, { dir: work });
-    const binary = path.join(work, release, 'rclone');
+    const binary = path.join(work, 'rclone');
+    await writeFile(binary, content);
     await chmod(binary, 0o755);
     await rename(binary, binaryIn(dir));
     await writeFile(path.join(work, 'VERSION'), `${release}\n`);

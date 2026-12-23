@@ -72,8 +72,8 @@ afterEach(() => {
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
-function serveRelease(content = archive): void {
-  const sum = createHash('sha256').update(archive).digest('hex');
+function serveRelease(content = archive, listed = archive): void {
+  const sum = createHash('sha256').update(listed).digest('hex');
   served = {
     '/SHA256SUMS': Buffer.from(`0000  rclone-v9.9.9-linux-arm64.zip\n${sum}  ${release}.zip\n`),
     [`/${release}.zip`]: content,
@@ -117,6 +117,17 @@ describe('installRclone', () => {
     writeFileSync(join(dir, 'VERSION'), 'rclone-v1.0.0-linux-amd64\n');
     serveRelease(Buffer.concat([archive.subarray(0, 100), Buffer.alloc(archive.length - 100)]));
     await expect(installRclone(options())).rejects.toThrow(/damaged/);
+    expect(readFileSync(join(dir, 'rclone'), 'utf8')).toBe('old');
+    expect(readdirSync(dir).sort()).toEqual(['VERSION', 'rclone']);
+  });
+
+  it("keeps the installed release when the archive doesn't contain rclone", async () => {
+    dir = mkdtempSync(join(tmpdir(), 'alto-rclone-'));
+    writeFileSync(join(dir, 'rclone'), 'old', { mode: 0o755 });
+    writeFileSync(join(dir, 'VERSION'), 'rclone-v1.0.0-linux-amd64\n');
+    const other = zip({ [`${release}/README.txt`]: 'docs' });
+    serveRelease(other, other);
+    await expect(installRclone(options())).rejects.toThrow(/doesn't contain rclone/);
     expect(readFileSync(join(dir, 'rclone'), 'utf8')).toBe('old');
     expect(readdirSync(dir).sort()).toEqual(['VERSION', 'rclone']);
   });

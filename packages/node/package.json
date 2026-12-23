@@ -14,7 +14,7 @@
   "dependencies": {
     "@alto/core": "0.1.0",
     "chokidar": "^4.0.3",
-    "extract-zip": "^2.0.1",
+    "fflate": "^0.8.4",
     "kysely": "^0.29.7"
   }
 }
