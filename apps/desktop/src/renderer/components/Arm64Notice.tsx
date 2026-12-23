@@ -2,7 +2,7 @@ import { AdwAlertDialog } from '@gtk-js/adwaita';
 import { useEffect, useState } from 'react';
 import { host } from '../ui';
 
-const FEEDBACK_URL = 'https://github.com/hwittenborn/alto/issues/357';
+const FEEDBACK_URL = 'https://github.com/hwittenborn/alto/issues/363';
 
 /** Shown once on ARM64, until those builds have been tested on real devices. */
 export function Arm64Notice() {
@@ -16,7 +16,7 @@ export function Arm64Notice() {
     <AdwAlertDialog
       visible={visible}
       heading="ARM64 Beta"
-      body="Alto for ARM64 is in beta, and hasn't been tested much on real devices yet. Please share how it works on yours, even if everything goes well."
+      body="Alto for ARM64 is in beta, and hasn't been tested much on real devices yet. Feedback is welcome, whether it works well or not."
       responses={[
         { id: 'close', label: 'Close' },
         { id: 'feedback', label: 'Give Feedback', appearance: 'suggested' },
