@@ -30,7 +30,6 @@ export async function capture(browser: Browser, url: string, shot: Capturable): 
       }
     }
     await page.evaluate(() => document.fonts.ready);
-    // The size can be fractional (1920×640 at 1.5x).
     return await page.screenshot({
       omitBackground: true,
       animations: 'disabled',
