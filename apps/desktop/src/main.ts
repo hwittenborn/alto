@@ -218,7 +218,9 @@ function registerIpc(): void {
     configDir: configDir(),
     autostart: isAutostartEnabled(),
     rclonePath,
+    showArm64Notice: process.platform === 'linux' && process.arch === 'arm64' && !loadPreferences().arm64NoticeShown,
   }));
+  ipc.on('app:arm64-notice-shown', () => savePreferences({ ...loadPreferences(), arm64NoticeShown: true }));
   ipc.handle('app:set-autostart', async (_e, enabled) => setAutostart(enabled));
   ipc.handle('google:wait-client-file', async () => waitForGoogleClientFile(app.getPath('downloads')));
   ipc.handle('google:choose-client-file', async (e) => {

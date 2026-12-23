@@ -11,6 +11,8 @@ export interface AppInfo {
   autostart: boolean;
   /** Path of the rclone binary in use. */
   rclonePath: string;
+  /** This is an ARM64 build, and the notice about it being in beta hasn't been closed yet. */
+  showArm64Notice: boolean;
 }
 
 /** Fire-and-forget messages (renderer -> main) */
@@ -21,6 +23,7 @@ export type RequestChannels = {
   'window:set-decoration-insets': (top: number, right: number, bottom: number, left: number) => void;
   'app:quit': () => void;
   'google:stop-waiting': () => void;
+  'app:arm64-notice-shown': () => void;
 };
 
 /** Request-response channels (renderer -> main, returns Promise) */

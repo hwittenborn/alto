@@ -46,6 +46,7 @@ export const host = {
   openUrl: (url: string) => window.electronAPI.invoke('shell:open-url', url),
   quit: () => window.electronAPI.send('app:quit'),
   info: () => window.electronAPI.invoke('app:get-info'),
+  arm64NoticeShown: () => window.electronAPI.send('app:arm64-notice-shown'),
   setAutostart: (enabled: boolean) => window.electronAPI.invoke('app:set-autostart', enabled),
   waitForGoogleClientFile: () => window.electronAPI.invoke('google:wait-client-file'),
   stopWaitingForGoogleClientFile: () => window.electronAPI.send('google:stop-waiting'),

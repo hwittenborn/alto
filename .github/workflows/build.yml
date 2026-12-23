@@ -9,10 +9,16 @@ on:
 
 jobs:
   build:
-    # Alto's Electron fork is only built for linux-x64 so far. Pinned to 24.04:
-    # electron-installer-redhat (the rpm maker) breaks with the newer rpmbuild
-    # on 26.04 (electron-userland/electron-installer-redhat#343).
-    runs-on: ubuntu-24.04
+    name: build (${{ matrix.arch }})
+    strategy:
+      matrix:
+        # Pinned to 24.04: electron-installer-redhat (the rpm maker) breaks with
+        # the newer rpmbuild on 26.04
+        # (electron-userland/electron-installer-redhat#343).
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     env:
       ALTO_RELEASE: ${{ inputs.release && '1' || '' }}
     steps:
@@ -26,7 +32,12 @@ jobs:
       - run: npm ci
       - name: Build the .deb, .rpm and AppImage
         run: npm run make -- --targets deb,rpm,AppImage
-      # Wraps the app Forge just packaged (apps/desktop/out/Alto-linux-x64) as a snap
+      - name: Check that Alto opens
+        run: |
+          sudo apt-get install -y ./apps/desktop/out/make/deb/*/*.deb xvfb
+          xvfb-run alto --remote-debugging-port=9222 &
+          timeout 60 bash -c 'until curl -s localhost:9222/json | grep "\"title\": \"Alto\""; do sleep 1; done'
+      # Wraps the app Forge just packaged (apps/desktop/out/Alto-linux-*) as a snap
       # (snap/snapcraft.yaml). Snapcraft sets up LXD itself.
       - name: Build the snap
         run: |
@@ -39,17 +50,17 @@ jobs:
       # downloads as the package itself. Its name is the file's.
       - uses: actions/upload-artifact@v7
         with:
-          path: apps/desktop/out/make/deb/x64/*.deb
+          path: apps/desktop/out/make/deb/*/*.deb
           archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
-          path: apps/desktop/out/make/rpm/x64/*.rpm
+          path: apps/desktop/out/make/rpm/*/*.rpm
           archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
-          path: apps/desktop/out/make/AppImage/x64/*.AppImage
+          path: apps/desktop/out/make/AppImage/*/*.AppImage
           archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
@@ -107,7 +118,7 @@ jobs:
           archive: false
           if-no-files-found: error
 
-  # Pushes to main publish their snap to edge, and releases to stable.
+  # Pushes to main publish their snaps to edge, and releases to stable.
   # SNAPCRAFT_STORE_CREDENTIALS is a repository secret, limited in the store to
   # Alto's edge and stable channels (`snapcraft export-login --snaps=alto
   # --channels=edge,stable`).
@@ -121,10 +132,12 @@ jobs:
           pattern: '*.snap'
           path: snap
           merge-multiple: true
-      - name: Publish the snap
+      - name: Publish the snaps
         run: |
           sudo snap install snapcraft --classic
-          snapcraft upload snap/*.snap --release="${CHANNEL}"
+          for snap in snap/*.snap; do
+            snapcraft upload "${snap}" --release="${CHANNEL}"
+          done
         env:
           CHANNEL: ${{ inputs.release && 'stable' || 'edge' }}
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}

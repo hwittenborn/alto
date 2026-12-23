@@ -23,6 +23,7 @@ import googleGSvg from '../../assets/auth/google-g.svg?raw';
 import appIconSvg from '../../../../assets/icons/com.hunterwittenborn.Alto.svg?raw';
 import { Component, type ReactNode, useCallback, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { AddFolderDialog } from './components/AddFolderDialog';
+import { Arm64Notice } from './components/Arm64Notice';
 import { AboutDialog, PreferencesDialog } from './components/AppDialogs';
 import { ErrorDialog } from './components/ErrorDialog';
 import { FolderList } from './components/FolderList';
@@ -705,6 +706,7 @@ function Shell() {
       />
       <AboutDialog visible={dialog === 'about'} onClosed={() => setDialog(null)} />
       <PreferencesDialog visible={dialog === 'preferences'} onClosed={() => setDialog(null)} />
+      <Arm64Notice />
     </>
   );
 }
