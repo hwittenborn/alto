@@ -9,7 +9,6 @@ on:
 
 jobs:
   build:
-    # main's ruleset requires these jobs by name.
     name: build (${{ matrix.arch }})
     strategy:
       matrix:
