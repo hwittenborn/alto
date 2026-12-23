@@ -7,15 +7,19 @@ import { assetPath, configDir } from './paths';
 interface Preferences {
   /** The "still running in the background" notice was shown once. */
   backgroundNoticeShown: boolean;
+  /** The notice about the ARM64 build being in beta was closed. */
+  arm64NoticeShown: boolean;
 }
+
+const DEFAULTS: Preferences = { backgroundNoticeShown: false, arm64NoticeShown: false };
 
 const file = () => path.join(configDir(), 'preferences.json');
 
 export function loadPreferences(): Preferences {
   try {
-    return { backgroundNoticeShown: false, ...JSON.parse(readFileSync(file(), 'utf8')) };
+    return { ...DEFAULTS, ...JSON.parse(readFileSync(file(), 'utf8')) };
   } catch {
-    return { backgroundNoticeShown: false };
+    return DEFAULTS;
   }
 }
 
