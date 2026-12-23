@@ -48,7 +48,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
     "babel-plugin-react-compiler": "^1.0.0",
-    "electron": "npm:@chameo/electron@45.8.2-chameo.1",
+    "electron": "npm:@chameo/electron@45.8.2-chameo.2",
     "sharp": "^0.35.5",
     "unplugin-icons": "^24.0.0",
     "vite": "^8.0.10"

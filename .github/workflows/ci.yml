@@ -46,3 +46,19 @@ jobs:
   build:
     uses: ./.github/workflows/build.yml
     secrets: inherit
+
+  # website-deploy.yml builds it on main.
+  website:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/website-build.yml
+
+  # Passes when every job above did. main's ruleset requires this one, so jobs
+  # can be added, renamed or split without changing it.
+  ci:
+    needs: [check, test, build, website]
+    # Without this it'd be skipped when a job fails, which counts as passing.
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
