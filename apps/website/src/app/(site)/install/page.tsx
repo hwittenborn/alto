@@ -250,7 +250,7 @@ export default function InstallPage() {
             </h2>
             <p>
               Most computers are x64 (Intel or AMD). ARM64 is in beta:{' '}
-              <Link href={`${LINKS.issues}/363`}>tell us how it works</Link>.
+              <Link href={`${LINKS.github}/discussions/364`}>tell us how it works</Link>.
             </p>
           </div>
         </div>
