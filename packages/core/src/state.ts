@@ -20,6 +20,8 @@ export interface RemoteView {
    * yet (see `setGoogleProject`). Its folders don't sync until it has one.
    */
   needsGoogleProject: boolean;
+  /** The email of a Google Drive account that needs a project, once it's known. */
+  googleEmail: string | null;
 }
 
 export interface FolderView extends FolderRecord {

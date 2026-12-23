@@ -3,6 +3,7 @@ import { Alto } from '../src/alto.ts';
 import {
   GOOGLE_PROJECT_HEADER,
   googleProjectError,
+  googleProjectSetupUrl,
   parseGoogleClientFile,
   usesSharedGoogleClient,
 } from '../src/google-project.ts';
@@ -384,6 +385,77 @@ describe('Google Drive accounts', () => {
       await alto.start();
       await vi.waitFor(() => expect(needsSetup()).toBe(true));
       await alto.stop();
+    });
+  });
+
+  describe('the account to make the project with', () => {
+    async function start(cfg: (renewed: boolean) => Record<string, string>, reply: () => Response, project?: string) {
+      const storage = new MemoryStorage();
+      await storage.saveConfig({
+        remotes: [{ name: 'Drive', provider: 'gdrive', addedAt: 1, ...(project ? { googleProject: project } : {}) }],
+        folders: [],
+      });
+      let renewed = false;
+      const rclone = fakeRclone({
+        'core/version': () => ({ version: 'v1.75.2' }),
+        'config/dump': () => ({ Drive: { type: 'drive', client_id: ALTO_CLIENT, ...cfg(renewed) } }),
+        'operations/about': () => {
+          renewed = true;
+          return { total: 100 };
+        },
+      });
+      const asked: { url: string; token: string | null }[] = [];
+      const alto = new Alto({
+        rclone: rclone.client,
+        storage,
+        platform,
+        autoSync: false,
+        fetch: (async (url: string, init: RequestInit) => {
+          asked.push({ url, token: new Headers(init.headers).get('Authorization') });
+          return reply();
+        }) as typeof fetch,
+      });
+      await alto.start();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const email = alto.store.getState().remotes[0]!.googleEmail;
+      await alto.stop();
+      return { email, asked };
+    }
+    const token = (access: string, expiry: string) => ({ token: JSON.stringify({ access_token: access, expiry }) });
+    const alice = () => Response.json({ user: { emailAddress: 'alice@example.com' } });
+
+    it('is looked up with the sign-in Alto has', async () => {
+      const { email, asked } = await start(() => token('good', '2999-01-01T00:00:00Z'), alice);
+      expect(email).toBe('alice@example.com');
+      expect(asked).toEqual([{ url: expect.stringContaining('/drive/v3/about?'), token: 'Bearer good' }]);
+    });
+
+    it('has rclone renew a sign-in that ran out first', async () => {
+      const { email, asked } = await start(
+        (renewed) => (renewed ? token('new', '2999-01-01T00:00:00Z') : token('old', '2020-01-01T00:00:00Z')),
+        alice,
+      );
+      expect(email).toBe('alice@example.com');
+      expect(asked.map((a) => a.token)).toEqual(['Bearer new']);
+    });
+
+    it("is left out when Google won't say, and not looked up when it isn't needed", async () => {
+      const refused = await start(
+        () => token('good', '2999-01-01T00:00:00Z'),
+        () => new Response('{}', { status: 401 }),
+      );
+      expect(refused.email).toBeNull();
+      expect((await start(() => ({}), alice)).asked).toEqual([]);
+      expect((await start(() => token('good', '2999-01-01T00:00:00Z'), alice, 'alto-123456')).asked).toEqual([]);
+    });
+
+    it('is named in the setup link', () => {
+      const setup = googleProjectSetupUrl(null);
+      expect(setup).toMatch(/^https:\/\/console\.cloud\.google\.com\//);
+      const url = new URL(googleProjectSetupUrl('alice+drive@example.com'));
+      expect(url.origin + url.pathname).toBe('https://accounts.google.com/AccountChooser');
+      expect(url.searchParams.get('Email')).toBe('alice+drive@example.com');
+      expect(url.searchParams.get('continue')).toBe(setup);
     });
   });
 });

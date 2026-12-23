@@ -15,6 +15,32 @@ import { getProvider } from './providers.ts';
 export const GOOGLE_PROJECT_SETUP_URL =
   'https://console.cloud.google.com/auth/overview/personal?clientType=desktop&projectName=Alto&apis=ws';
 
+/**
+ * The setup link for one Google account: a browser that's signed in to
+ * several opens it as that one, and one that isn't signed in to it asks which
+ * to use. (`authuser` on the setup link itself falls back to another account
+ * without saying so.)
+ */
+export function googleProjectSetupUrl(email: string | null): string {
+  if (!email) return GOOGLE_PROJECT_SETUP_URL;
+  const params = new URLSearchParams({ Email: email, continue: GOOGLE_PROJECT_SETUP_URL });
+  return `https://accounts.google.com/AccountChooser?${params}`;
+}
+
+/** Whose Drive a remote's access token is for. The Drive scope is enough to ask. */
+export const GOOGLE_ACCOUNT_URL = 'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)';
+
+/** The access token in a remote's configuration, and when it runs out. */
+export function googleAccessToken(cfg: Record<string, string>): { token: string; expiry: number } | null {
+  try {
+    const json = JSON.parse(cfg.token ?? '') as { access_token?: unknown; expiry?: unknown } | null;
+    if (typeof json?.access_token !== 'string' || json.access_token === '') return null;
+    return { token: json.access_token, expiry: Date.parse(String(json.expiry)) || 0 };
+  } catch {
+    return null;
+  }
+}
+
 export const GOOGLE_PROJECT_HEADER = 'X-Goog-User-Project';
 
 // Google's rules for project IDs: 6–30 lowercase letters, digits and hyphens,

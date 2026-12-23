@@ -1,4 +1,4 @@
-import { type ActionError, GOOGLE_PROJECT_SETUP_URL } from '@alto/core';
+import { type ActionError, googleProjectSetupUrl } from '@alto/core';
 import { useAlto, useAltoState } from '@alto/react';
 import {
   AdwActionRow,
@@ -35,10 +35,13 @@ function Page({ current, children }: { current: boolean; children: ReactNode }) 
 
 /** Making the Google Cloud project: opening Google's setup, then waiting for the file it downloads. */
 function ProjectPage({
+  email,
   signedInHere,
   checking,
   onChooseFile,
 }: {
+  /** The Google account to make the project with, when it's known. */
+  email: string | null;
   /** Whether they have just signed in, rather than had the account all along. */
   signedInHere: boolean;
   checking: boolean;
@@ -52,7 +55,7 @@ function ProjectPage({
     return () => cancelAnimationFrame(frame);
   }, []);
   const openSetup = () => {
-    void host.openUrl(GOOGLE_PROJECT_SETUP_URL);
+    void host.openUrl(googleProjectSetupUrl(email));
     setOpened(true);
   };
   return (
@@ -102,7 +105,7 @@ function ProjectPage({
           <AdwPreferencesGroup>
             <AdwActionRow
               title="Click Open Google below"
-              subtitle="Use the same Google account. If you’re asked to accept the Terms of Service, tick the box and click Agree and continue."
+              subtitle={`Use ${email ?? 'the same Google account'}. If you’re asked to accept the Terms of Service, tick the box and click Agree and continue.`}
               prefixWidget={<GtkLabel className="heading" label="1" />}
               tabIndex={-1}
             />
@@ -214,6 +217,7 @@ export function GoogleDriveDialog({
   const closedRef = useRef(closed);
   const target = held ?? remote;
   const shown = useRetained(target);
+  const email = useAltoState((s) => s.remotes.find((r) => r.name === shown)?.googleEmail ?? null);
   const hasFolders = useAltoState((s) => s.folders.some((f) => f.remote === shown));
   // Kept until the dialog has animated out: whether it started with signing
   // in, and whether it got to the project.
@@ -297,6 +301,7 @@ export function GoogleDriveDialog({
   ) : (
     <ProjectPage
       key={shown ?? ''}
+      email={email}
       signedInHere={signedInHere}
       checking={shown !== null && checking.includes(shown)}
       onChooseFile={() => void host.chooseGoogleClientFile().then(use)}
