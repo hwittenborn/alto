@@ -141,7 +141,9 @@ export function planSync(input: PlanInput): SyncPlan {
   };
 
   // Process parents before children so blocked subtrees are known in time.
-  const sorted = [...paths].sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1));
+  const sorted = [...paths];
+  paths.clear();
+  sorted.sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1));
 
   const deleteDirs: Array<{ side: Side; path: string; expected: ItemState; baseline: BaselineEntry }> = [];
 
