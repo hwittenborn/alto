@@ -2,7 +2,7 @@ import { AdwAlertDialog } from '@gtk-js/adwaita';
 import { useEffect, useState } from 'react';
 import { host } from '../ui';
 
-const FEEDBACK_URL = 'https://github.com/hwittenborn/alto/issues/363';
+const FEEDBACK_URL = 'https://github.com/hwittenborn/alto/discussions/364';
 
 /** Shown once on ARM64, until those builds have been tested on real devices. */
 export function Arm64Notice() {
