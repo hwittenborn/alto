@@ -58,10 +58,9 @@ jobs:
           archive: false
           if-no-files-found: error
 
-  # The Android app. Not for releases yet: Release attaches every artifact of
-  # its run, and the APK isn't published there so far.
+  # The Android app. Alto finds its updates by the APK attached to the release
+  # (apps/mobile/src/updates.ts).
   android:
-    if: ${{ !inputs.release }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -82,8 +81,13 @@ jobs:
         if: github.event_name == 'push'
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          RELEASE: ${{ inputs.release && '1' || '' }}
         run: |
           if [ -z "${KEYSTORE}" ]; then
+            if [ -n "${RELEASE}" ]; then
+              echo '::error::There is no ANDROID_KEYSTORE secret, and a release needs its key.'
+              exit 1
+            fi
             echo '::warning::There is no ANDROID_KEYSTORE secret, so the APK is signed with the development key.'
             exit
           fi
