@@ -99,14 +99,14 @@ function folderName(folder: FolderView): string {
  * applies:
  *
  * 1. `syncing`: a folder is being checked or synced.
- * 2. `warning`: a Google Drive account needs its one-time setup.
- * 3. `paused`: every folder is paused.
- * 4. `warning`: something needs the user (an issue), or a folder can't sync.
- * 5. `offline`: a folder can't reach its server.
- * 6. `loading`: a folder hasn't been checked yet.
- * 7. `done`: everything was in sync at the last checks.
+ * 2. `paused`: every folder is paused.
+ * 3. `warning`: something needs the user (an issue), or a folder can't sync.
+ * 4. `offline`: a folder can't reach its server.
+ * 5. `loading`: a folder hasn't been checked yet.
+ * 6. `done`: everything was in sync at the last checks.
  *
- * Paused folders only count for 3.
+ * Paused folders only count for 2. A Google Drive account that needs its
+ * one-time setup is a `warning` too, right after 1.
  */
 export function overallStatus(
   folders: FolderView[],
@@ -123,16 +123,16 @@ export function overallStatus(
     lastCheckedAt,
   });
 
+  const setup = remotes.filter((r) => r.needsGoogleProject);
+  if (folders.length === 0 && setup.length === 0) return status('done', 'No folders are being synced.');
   const busy = folders.filter((f) => f.runtime.phase === 'checking' || f.runtime.phase === 'syncing');
   if (busy.length === 1) return status('syncing', `Syncing '${folderName(busy[0]!)}'…`);
   if (busy.length > 1) return status('syncing', `Syncing ${busy.length} folders…`);
   const problems = issues + folders.filter((f) => f.runtime.phase === 'error').length;
-  const setup = remotes.filter((r) => r.needsGoogleProject);
   if (setup.length > 0) {
     const who = setup.length === 1 ? `'${setup[0]!.name}' needs` : `${setup.length} Google Drive accounts need`;
     return status('warning', `${who} a one-time setup.`, Math.max(problems, setup.length));
   }
-  if (folders.length === 0) return status('done', 'No folders are being synced.');
   if (active.length === 0) return status('paused', 'Syncing is paused.');
   if (problems > 0) return status('warning', attentionText(problems), problems);
   const offline = [...new Set(active.filter((f) => f.runtime.phase === 'offline').map((f) => f.remote))];

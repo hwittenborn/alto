@@ -48,14 +48,6 @@ function uniqueName(base: string, existing: string[]): string {
   }
 }
 
-function defaultValues(id: ProviderId): ProviderValues {
-  return Object.fromEntries(
-    getProvider(id)
-      .fields.filter((f) => f.defaultValue)
-      .map((f) => [f.id, f.defaultValue]),
-  );
-}
-
 /** The providers to pick from. Bare, without its title and description, under the login page's welcome. */
 function ProviderPicker({ bare, onPick }: { bare?: boolean; onPick(id: ProviderId): void }) {
   return (
@@ -157,7 +149,7 @@ interface WelcomeProps {
 /**
  * Signing in to an account: a provider, its form, and the browser for OAuth
  * providers. With `only`, just that provider's form and browser steps, without
- * header bars, to go in a page of something else.
+ * header bars.
  */
 export function LoginFlow({
   welcome,
@@ -168,7 +160,7 @@ export function LoginFlow({
 }: {
   welcome?: WelcomeProps;
   only?: ProviderId;
-  /** Google Drive was picked: it's set up in a dialog of its own (GoogleDriveDialog). */
+  /** Google Drive was picked: GoogleDriveDialog sets it up. */
   onGoogleDrive?(): void;
   onLoggedIn(name: string): void;
   onFailed(error: ActionError): void;
@@ -176,14 +168,14 @@ export function LoginFlow({
   const alto = useAlto();
   const remoteNames = useAltoState((s) => s.remotes.map((r) => r.name));
   const logins = useAltoState((s) => s.logins);
-  const [stack, setStack] = useState<string[]>(only ? ['providers', 'form'] : ['providers']);
+  const [stack, setStack] = useState<string[]>(['providers']);
   const [providerId, setProviderId] = useState<ProviderId>(only ?? 'dropbox');
   const [name, setName] = useState(() => (only ? uniqueName(getProvider(only).label, remoteNames) : ''));
-  const [values, setValues] = useState<ProviderValues>(() => (only ? defaultValues(only) : {}));
+  const [values, setValues] = useState<ProviderValues>({});
   const [busy, setBusy] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   // The accounts there were when the form opened: the one it adds mustn't count against its own name.
-  const [takenNames, setTakenNames] = useState<string[]>(only ? remoteNames : []);
+  const [takenNames, setTakenNames] = useState<string[]>(remoteNames);
 
   const provider = getProvider(providerId);
   const browser = signsInWithBrowser(providerId, values);
@@ -209,14 +201,12 @@ export function LoginFlow({
   );
 
   const pick = (id: ProviderId) => {
-    if (id === 'gdrive' && onGoogleDrive) {
-      onGoogleDrive();
-      return;
-    }
+    if (id === 'gdrive' && onGoogleDrive) return onGoogleDrive();
+    const def = getProvider(id);
     setProviderId(id);
     setTakenNames(remoteNames);
-    setName(uniqueName(getProvider(id).label, remoteNames));
-    setValues(defaultValues(id));
+    setName(uniqueName(def.label, remoteNames));
+    setValues(Object.fromEntries(def.fields.filter((f) => f.defaultValue).map((f) => [f.id, f.defaultValue])));
     setShowAdvanced(false);
     setStack(['providers', 'form']);
   };
@@ -270,150 +260,149 @@ export function LoginFlow({
       linkLabel: 'Learn how to make one',
     });
 
-  const form = (
-    <GtkScrolledWindow hscrollbarPolicy="never" style={{ height: '100%' }}>
-      <AdwClamp maximumSize={440}>
-        <GtkBox orientation="vertical" spacing={24} valign="center" className="alto-dialog-content">
-          <GtkBox orientation="vertical" spacing={12} halign="center">
-            <ProviderAvatar provider={providerId} size={64} />
-            <GtkLabel
-              className="dim-label"
-              wrap
-              justify="center"
-              label={
-                browser
-                  ? `Alto will open your browser so you can sign in to ${signInTo}.`
-                  : `Enter the details of your ${provider.label} account.`
-              }
-            />
-          </GtkBox>
-          <AdwPreferencesGroup>
-            <AdwEntryRow
-              title="Name"
-              text={name}
-              className={nameError ? 'error' : undefined}
-              tooltipText={nameError}
-              data-field="name"
-              onChanged={setName}
-              onEntryActivated={submit}
-            />
-            {fieldRows(false)}
-          </AdwPreferencesGroup>
-          {advancedRows.length > 0 && (
-            <GtkBox orientation="vertical">
-              {/* Only the toggle: the fields go below it, so it can be centered over them. */}
-              <GtkExpander
-                halign="center"
-                labelWidget={<GtkLabel className="dim-label alto-advanced-label" label="Advanced" />}
-                expanded={showAdvanced}
-                onExpandedChanged={setShowAdvanced}
-                data-action="advanced"
-              />
-              {/* GtkExpander shows its child at once; a revealer slides the fields in and out. */}
-              <GtkRevealer revealChild={showAdvanced}>
-                <GtkBox orientation="vertical" className="alto-advanced-content">
-                  {advancedHelp ? (
-                    /*
+  const formPage = (
+    <AdwToolbarView
+      style={{ height: '100%' }}
+      topBars={!only && <AdwHeaderBar titleWidget={<GtkWindowTitle title={provider.label} />} />}
+      content={
+        <GtkScrolledWindow hscrollbarPolicy="never" style={{ height: '100%' }}>
+          <AdwClamp maximumSize={440}>
+            <GtkBox orientation="vertical" spacing={24} valign="center" className="alto-dialog-content">
+              <GtkBox orientation="vertical" spacing={12} halign="center">
+                <ProviderAvatar provider={providerId} size={64} />
+                <GtkLabel
+                  className="dim-label"
+                  wrap
+                  justify="center"
+                  label={
+                    browser
+                      ? `Alto will open your browser so you can sign in to ${signInTo}.`
+                      : `Enter the details of your ${provider.label} account.`
+                  }
+                />
+              </GtkBox>
+              <AdwPreferencesGroup>
+                <AdwEntryRow
+                  title="Name"
+                  text={name}
+                  className={nameError ? 'error' : undefined}
+                  tooltipText={nameError}
+                  data-field="name"
+                  onChanged={setName}
+                  onEntryActivated={submit}
+                />
+                {fieldRows(false)}
+              </AdwPreferencesGroup>
+              {advancedRows.length > 0 && (
+                <GtkBox orientation="vertical">
+                  {/* Only the toggle: the fields go below it, so it can be centered over them. */}
+                  <GtkExpander
+                    halign="center"
+                    labelWidget={<GtkLabel className="dim-label alto-advanced-label" label="Advanced" />}
+                    expanded={showAdvanced}
+                    onExpandedChanged={setShowAdvanced}
+                    data-action="advanced"
+                  />
+                  {/* GtkExpander shows its child at once; a revealer slides the fields in and out. */}
+                  <GtkRevealer revealChild={showAdvanced}>
+                    <GtkBox orientation="vertical" className="alto-advanced-content">
+                      {advancedHelp ? (
+                        /*
                           TODO: Use AdwPreferencesGroup's own title and description once gtk-js
                           renders links in the description, as libadwaita does (gtk-js parses it as
                           plain Pango markup, which has no <a>, and shows nothing). Until then, the
                           header is drawn here: libadwaita's header is these two labels, 6px apart
                           and 12px above the rows.
                         */
-                    <GtkBox orientation="vertical" spacing={12}>
-                      <GtkBox orientation="vertical" spacing={6}>
-                        <GtkLabel className="heading" xalign={0} wrap label={advancedHelp.title} />
-                        <GtkLabel
-                          className="body dimmed"
-                          xalign={0}
-                          wrap
-                          useMarkup
-                          label={`${advancedHelp.description} <a href="${advancedHelp.url}">${advancedHelp.linkLabel}</a>.`}
-                          onActivateLink={(uri) => {
-                            void host.openUrl(uri);
-                            return true;
-                          }}
-                        />
-                      </GtkBox>
-                      <AdwPreferencesGroup>{advancedRows}</AdwPreferencesGroup>
+                        <GtkBox orientation="vertical" spacing={12}>
+                          <GtkBox orientation="vertical" spacing={6}>
+                            <GtkLabel className="heading" xalign={0} wrap label={advancedHelp.title} />
+                            <GtkLabel
+                              className="body dimmed"
+                              xalign={0}
+                              wrap
+                              useMarkup
+                              label={`${advancedHelp.description} <a href="${advancedHelp.url}">${advancedHelp.linkLabel}</a>.`}
+                              onActivateLink={(uri) => {
+                                void host.openUrl(uri);
+                                return true;
+                              }}
+                            />
+                          </GtkBox>
+                          <AdwPreferencesGroup>{advancedRows}</AdwPreferencesGroup>
+                        </GtkBox>
+                      ) : (
+                        <AdwPreferencesGroup>{advancedRows}</AdwPreferencesGroup>
+                      )}
                     </GtkBox>
-                  ) : (
-                    <AdwPreferencesGroup>{advancedRows}</AdwPreferencesGroup>
-                  )}
+                  </GtkRevealer>
                 </GtkBox>
-              </GtkRevealer>
+              )}
+              {shownError && <GtkLabel className="caption error" wrap xalign={0} label={shownError} />}
+              <GtkButton
+                className={google ? 'pill' : 'pill suggested-action'}
+                halign="center"
+                disabled={!validation.valid || busy}
+                tooltipText={advancedError}
+                onClicked={submit}
+                data-action="login"
+              >
+                <GtkBox spacing={6}>
+                  {busy && <GtkSpinner spinning valign="center" />}
+                  {google ? <GoogleSignIn /> : <GtkLabel label={busy ? 'Logging in…' : 'Log in'} />}
+                </GtkBox>
+              </GtkButton>
             </GtkBox>
-          )}
-          {shownError && <GtkLabel className="caption error" wrap xalign={0} label={shownError} />}
-          <GtkButton
-            className={google ? 'pill' : 'pill suggested-action'}
-            halign="center"
-            disabled={!validation.valid || busy}
-            tooltipText={advancedError}
-            onClicked={submit}
-            data-action="login"
-          >
-            <GtkBox spacing={6}>
-              {busy && <GtkSpinner spinning valign="center" />}
-              {google ? <GoogleSignIn /> : <GtkLabel label={busy ? 'Logging in…' : 'Log in'} />}
-            </GtkBox>
-          </GtkButton>
-        </GtkBox>
-      </AdwClamp>
-    </GtkScrolledWindow>
-  );
-
-  const inBrowser = (
-    <AdwStatusPage
-      title={`Authenticating to ${signInTo}…`}
-      description={
-        login?.status === 'verifying'
-          ? 'Checking the connection…'
-          : "Follow the link that opened in your browser, and come back once you've finished."
+          </AdwClamp>
+        </GtkScrolledWindow>
       }
-    >
-      <GtkBox orientation="vertical" spacing={12} halign="center">
-        <GtkSpinner spinning halign="center" style={{ width: 32, height: 32 }} />
-        {login?.authUrl &&
-          (google ? (
-            <GtkButton className="pill" halign="center" onClicked={() => void host.openUrl(login.authUrl!)}>
-              <GoogleSignIn />
-            </GtkButton>
-          ) : (
-            <GtkButton
-              label="Open Link Again"
-              className="pill"
-              halign="center"
-              onClicked={() => void host.openUrl(login.authUrl!)}
-            />
-          ))}
-        <GtkButton
-          label="Cancel"
-          className="pill"
-          halign="center"
-          onClicked={() => {
-            if (login) void alto.cancelLogin(login.name);
-          }}
-        />
-      </GtkBox>
-    </AdwStatusPage>
-  );
-  if (only) return stack.includes('browser') ? inBrowser : form;
-
-  const formPage = (
-    <AdwToolbarView
-      style={{ height: '100%' }}
-      topBars={<AdwHeaderBar titleWidget={<GtkWindowTitle title={provider.label} />} />}
-      content={form}
     />
   );
+
   const browserPage = (
     <AdwToolbarView
       style={{ height: '100%' }}
-      topBars={<AdwHeaderBar showBackButton={false} titleWidget={<GtkWindowTitle title={provider.label} />} />}
-      content={inBrowser}
+      topBars={!only && <AdwHeaderBar showBackButton={false} titleWidget={<GtkWindowTitle title={provider.label} />} />}
+      content={
+        <AdwStatusPage
+          title={`Authenticating to ${signInTo}…`}
+          description={
+            login?.status === 'verifying'
+              ? 'Checking the connection…'
+              : "Follow the link that opened in your browser, and come back once you've finished."
+          }
+        >
+          <GtkBox orientation="vertical" spacing={12} halign="center">
+            <GtkSpinner spinning halign="center" style={{ width: 32, height: 32 }} />
+            {login?.authUrl &&
+              (google ? (
+                <GtkButton className="pill" halign="center" onClicked={() => void host.openUrl(login.authUrl!)}>
+                  <GoogleSignIn />
+                </GtkButton>
+              ) : (
+                <GtkButton
+                  label="Open Link Again"
+                  className="pill"
+                  halign="center"
+                  onClicked={() => void host.openUrl(login.authUrl!)}
+                />
+              ))}
+            <GtkButton
+              label="Cancel"
+              className="pill"
+              halign="center"
+              onClicked={() => {
+                if (login) void alto.cancelLogin(login.name);
+              }}
+            />
+          </GtkBox>
+        </AdwStatusPage>
+      }
     />
   );
+
+  if (only) return stack.includes('browser') ? browserPage : formPage;
+
   const providersPage = welcome ? (
     <AdwToolbarView
       style={{ height: '100%' }}
@@ -470,20 +459,17 @@ export function LoginFlow({
   );
 }
 
-/** The login as the window's page, when there are no accounts yet. */
-export function LoginPage({
-  menu,
-  onGoogleDrive,
-  onLoggedIn,
-}: {
-  menu: GtkMenuModel;
+interface LoginProps {
   onGoogleDrive(): void;
   onLoggedIn(name: string): void;
-}) {
+}
+
+/** The login as the window's page, when there are no accounts yet. */
+export function LoginPage({ menu, ...props }: LoginProps & { menu: GtkMenuModel }) {
   const [failure, setFailure] = useState<ActionError | null>(null);
   return (
     <>
-      <LoginFlow welcome={{ menu }} onGoogleDrive={onGoogleDrive} onLoggedIn={onLoggedIn} onFailed={setFailure} />
+      <LoginFlow welcome={{ menu }} {...props} onFailed={setFailure} />
       <ErrorDialog error={failure} onClose={() => setFailure(null)} />
     </>
   );
@@ -493,13 +479,10 @@ export function LoginPage({
 export function LoginDialog({
   visible,
   onClosed,
-  onGoogleDrive,
-  onLoggedIn,
-}: {
+  ...props
+}: LoginProps & {
   visible: boolean;
   onClosed(): void;
-  onGoogleDrive(): void;
-  onLoggedIn(name: string): void;
 }) {
   // A fresh flow each time, once the dialog has animated out, so it doesn't navigate back while closing.
   const [flow, setFlow] = useState(0);
@@ -514,7 +497,7 @@ export function LoginDialog({
         onClosed={onClosed}
         onHidden={() => setFlow((n) => n + 1)}
       >
-        <LoginFlow key={flow} onGoogleDrive={onGoogleDrive} onLoggedIn={onLoggedIn} onFailed={setFailure} />
+        <LoginFlow key={flow} {...props} onFailed={setFailure} />
       </AdwDialog>
       <ErrorDialog error={failure} onClose={() => setFailure(null)} />
     </>

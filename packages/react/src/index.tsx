@@ -48,7 +48,10 @@ export function useRemoteActivity(name: string): { busy: boolean; issues: number
     const folders = s.folders.filter((f) => f.remote === name);
     return {
       busy: folders.some((f) => f.runtime.phase === 'checking' || f.runtime.phase === 'syncing'),
-      issues: folders.reduce((n, f) => n + f.runtime.issues.length + (f.runtime.phase === 'error' ? 1 : 0), 0),
+      issues: folders.reduce(
+        (n, f) => n + f.runtime.issues.length + (f.runtime.phase === 'error' ? 1 : 0),
+        s.remotes.find((r) => r.name === name)?.needsGoogleProject ? 1 : 0,
+      ),
       offline: folders.length > 0 && folders.every((f) => f.runtime.phase === 'offline'),
     };
   });

@@ -1,6 +1,6 @@
 import type { RemoteView } from '@alto/core';
 
-import { useRemote, useRemoteActivity, useRemotes } from '@alto/react';
+import { useRemoteActivity, useRemotes } from '@alto/react';
 import {
   AdwHeaderBar,
   AdwToolbarView,
@@ -22,12 +22,11 @@ import { ProviderAvatar, providerLabel } from '../providers';
 /** What an account is up to: syncing, needing attention, or offline. `badge`: in an avatar's corner. */
 function ActivityIcon({ name, badge = false }: { name: string; badge?: boolean }) {
   const activity = useRemoteActivity(name);
-  const needsSetup = useRemote(name)?.needsGoogleProject;
   const place = badge
     ? ({ halign: 'end', valign: 'end', className: 'alto-rail-badge alto-rail-only' } as const)
     : { className: 'alto-full-only' };
   if (activity.busy) return <GtkSpinner spinning {...place} />;
-  if (activity.issues > 0 || needsSetup) {
+  if (activity.issues > 0) {
     return <GtkImage iconName="DialogWarning" {...place} className={`warning ${place.className ?? ''}`} />;
   }
   if (activity.offline) {

@@ -20,7 +20,7 @@ import {
 } from '@gtk-js/adwaita';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ProviderAvatar } from '../providers';
-import { host, useRetained, useToast } from '../ui';
+import { host, useToast } from '../ui';
 import { ErrorDialog } from './ErrorDialog';
 import { LoginFlow } from './LoginDialog';
 
@@ -40,8 +40,7 @@ function ProjectPage({
   checking,
   onChooseFile,
 }: {
-  /** The Google account to make the project with, when it's known. */
-  email: string | null;
+  email?: string;
   /** Whether they have just signed in, rather than had the account all along. */
   signedInHere: boolean;
   checking: boolean;
@@ -103,24 +102,25 @@ function ProjectPage({
           </GtkBox>
           {/* Only to read, so focus goes to the button. */}
           <AdwPreferencesGroup>
-            <AdwActionRow
-              title="Click Open Google below"
-              subtitle={`Use ${email ?? 'the same Google account'}. If you’re asked to accept the Terms of Service, tick the box and click Agree and continue.`}
-              prefixWidget={<GtkLabel className="heading" label="1" />}
-              tabIndex={-1}
-            />
-            <AdwActionRow
-              title="Tick the bottom box, then click Continue"
-              subtitle="Ignore any free trial offers. You don’t need a credit card."
-              prefixWidget={<GtkLabel className="heading" label="2" />}
-              tabIndex={-1}
-            />
-            <AdwActionRow
-              title="Click Download JSON"
-              subtitle="That’s it. Alto does the rest."
-              prefixWidget={<GtkLabel className="heading" label="3" />}
-              tabIndex={-1}
-            />
+            {[
+              [
+                'Click Open Google below',
+                `Use ${email ?? 'the same Google account'}. If you’re asked to accept the Terms of Service, tick the box and click Agree and continue.`,
+              ],
+              [
+                'Tick the bottom box, then click Continue',
+                'Ignore any free trial offers. You don’t need a credit card.',
+              ],
+              ['Click Download JSON', 'That’s it. Alto does the rest.'],
+            ].map(([title, subtitle], i) => (
+              <AdwActionRow
+                key={title}
+                title={title}
+                subtitle={subtitle}
+                prefixWidget={<GtkLabel className="heading" label={`${i + 1}`} />}
+                tabIndex={-1}
+              />
+            ))}
           </AdwPreferencesGroup>
           {opened || checking ? (
             <GtkBox orientation="vertical" spacing={12} halign="center">
@@ -154,9 +154,6 @@ function ProjectPage({
 
 /** The project works: the user closes the dialog when they've seen it. */
 function DonePage({ hasFolders, onDone }: { hasFolders: boolean; onDone(): void }) {
-  // It takes the place of what had the focus.
-  const done = useRef<HTMLButtonElement>(null);
-  useEffect(() => done.current?.focus(), []);
   return (
     <GtkBox
       orientation="vertical"
@@ -175,7 +172,7 @@ function DonePage({ hasFolders, onDone }: { hasFolders: boolean; onDone(): void 
         />
       </GtkBox>
       <GtkButton
-        ref={done}
+        autoFocus
         className="pill suggested-action"
         halign="center"
         label="Done"
@@ -187,11 +184,8 @@ function DonePage({ hasFolders, onDone }: { hasFolders: boolean; onDone(): void 
 }
 
 /**
- * Setting up a Google Drive account: signing in to it, then making a Google
- * Cloud project of the user's own, which its requests count against. Google's
- * setup downloads a file with the project in it, which Alto picks up from the
- * Downloads folder (or the user chooses by hand). An account that's already
- * signed in only needs the project.
+ * Setting up a Google Drive account: signing in, unless it already is, then
+ * making the Google Cloud project that its requests count against.
  */
 export function GoogleDriveDialog({
   signIn,
@@ -208,77 +202,48 @@ export function GoogleDriveDialog({
 }) {
   const alto = useAlto();
   const toast = useToast();
-  // The account whose project is being checked, or was accepted: it no longer
-  // needs one then, but the dialog stays on it until the user closes it.
-  const [held, setHeld] = useState<string | null>(null);
+  // The account on show. It stays while its project is checked or was accepted,
+  // and until the dialog has animated out.
+  const [shown, setShown] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
-  // Closed by the user, until the dialog has animated out.
   const [closed, setClosed] = useState(false);
-  const closedRef = useRef(closed);
-  const target = held ?? remote;
-  const shown = useRetained(target);
-  const email = useAltoState((s) => s.remotes.find((r) => r.name === shown)?.googleEmail ?? null);
-  const hasFolders = useAltoState((s) => s.folders.some((f) => f.remote === shown));
-  // Kept until the dialog has animated out: whether it started with signing
-  // in, and whether it got to the project.
-  const [signedInHere, setSignedInHere] = useState(signIn);
-  const [atProject, setAtProject] = useState(remote !== null);
-  if (signIn && !signedInHere) setSignedInHere(true);
-  if (remote !== null && !atProject) setAtProject(true);
-  // A fresh flow each time the dialog opens.
-  const [flow, setFlow] = useState(0);
+  const [signedInHere, setSignedInHere] = useState(false);
   const [position, setPosition] = useState(0);
-  // Accounts whose project is being checked. That goes on when the dialog is
-  // closed, and opening it again shows it.
+  // Checks go on when the dialog is closed; opening it again shows them.
   const [checking, setChecking] = useState<string[]>([]);
-  const checkingRef = useRef(checking);
-  checkingRef.current = checking;
   const [failure, setFailure] = useState<ActionError | null>(null);
-  const current = useRef(remote);
-  current.current = remote;
-  const heldRef = useRef(held);
-  heldRef.current = held;
+  const isChecking = shown !== null && checking.includes(shown);
+  const stay = closed || finished || isChecking;
+  if (signIn && !signedInHere) setSignedInHere(true);
+  if (!stay && remote !== null && remote !== shown) setShown(remote);
+  const email = useAltoState((s) => s.remotes.find((r) => r.name === shown)?.googleEmail);
+  const hasFolders = useAltoState((s) => s.folders.some((f) => f.remote === shown));
+  const waitingFor = stay || failure ? null : remote;
+  const latest = useRef({ waitingFor, shown, closed });
+  latest.current = { waitingFor, shown, closed };
 
   const use = async (text: string | null) => {
-    const name = current.current;
-    if (text === null || name === null || checkingRef.current.includes(name)) return;
-    setHeld(name);
+    const name = latest.current.waitingFor;
+    if (text === null || name === null) return;
     setChecking((names) => [...names, name]);
     const result = await alto.setGoogleProject(name, text).catch((err: unknown) => ({
       ok: false as const,
-      error: {
-        code: 'unknown',
-        message: 'Unable to finish the setup',
-        detail: err instanceof Error ? err.message : String(err),
-      },
+      error: { code: 'unknown', message: 'Unable to finish the setup', detail: String(err) },
     }));
     setChecking((names) => names.filter((n) => n !== name));
     // It may have been closed since, or be on another account.
-    const open = heldRef.current === name && !closedRef.current;
-    if (result.ok && open) {
-      // Someone who has just signed in goes on to their account.
-      if (signedInHere) {
-        toast(`${name} is set up`);
-        setClosed(true);
-      } else {
-        setFinished(true);
-      }
-      return;
+    const open = latest.current.shown === name && !latest.current.closed;
+    if (!result.ok) setFailure(result.error);
+    else if (open && !signedInHere) setFinished(true);
+    else {
+      toast(`${name} is set up`);
+      if (open) setClosed(true);
     }
-    setHeld((h) => (h === name ? null : h));
-    if (result.ok) toast(`${name} is set up`);
-    else setFailure(result.error);
   };
 
-  // Opened again during its check: stay on it, as when it's started here.
+  // Watch the Downloads folder while an account needs its project.
   useEffect(() => {
-    if (remote !== null && held === null && checking.includes(remote)) setHeld(remote);
-  }, [remote, held, checking]);
-
-  // Watch the Downloads folder while an account needs its project, and again
-  // after a file that didn't work out.
-  useEffect(() => {
-    if (remote === null || held !== null || checking.includes(remote) || failure) return;
+    if (waitingFor === null) return;
     let active = true;
     void host.waitForGoogleClientFile().then((text) => {
       if (active) void use(text);
@@ -287,10 +252,9 @@ export function GoogleDriveDialog({
       active = false;
       host.stopWaitingForGoogleClientFile();
     };
-  }, [remote, held, checking, failure]);
+  }, [waitingFor]);
 
   const close = () => {
-    closedRef.current = true;
     setClosed(true);
     // Once it's set up there's nothing to put off.
     if (!finished) onClosed();
@@ -303,48 +267,43 @@ export function GoogleDriveDialog({
       key={shown ?? ''}
       email={email}
       signedInHere={signedInHere}
-      checking={shown !== null && checking.includes(shown)}
+      checking={isChecking}
       onChooseFile={() => void host.chooseGoogleClientFile().then(use)}
     />
   );
   return (
     <>
       <AdwDialog
-        visible={!closed && (signIn || target !== null)}
+        visible={!closed && (signIn || remote !== null || stay)}
         title="Set Up Google Drive"
         contentWidth={460}
         contentHeight={620}
         onClosed={close}
         onHidden={() => {
-          closedRef.current = false;
           setClosed(false);
-          setHeld(null);
           setFinished(false);
           setSignedInHere(false);
-          setAtProject(false);
+          setShown(null);
           setPosition(0);
-          setFlow((n) => n + 1);
         }}
       >
         <AdwToolbarView
           style={{ height: '100%' }}
-          topBars={
-            <AdwHeaderBar titleWidget={<GtkWindowTitle title={(atProject ? shown : null) ?? 'Google Drive'} />} />
-          }
+          topBars={<AdwHeaderBar titleWidget={<GtkWindowTitle title={shown ?? 'Google Drive'} />} />}
           content={
             signedInHere ? (
-              <GtkBox key={flow} orientation="vertical" style={{ height: '100%' }}>
+              <GtkBox orientation="vertical" style={{ height: '100%' }}>
                 {/* Not swiped: signing in is what leads to the project. */}
                 <AdwCarousel
                   style={{ flex: '1 1 0', minHeight: 0 }}
-                  page={atProject ? 1 : 0}
+                  page={shown ? 1 : 0}
                   interactive={false}
                   onPositionChanged={setPosition}
                 >
-                  <Page current={!atProject}>
+                  <Page current={!shown}>
                     <LoginFlow only="gdrive" onLoggedIn={onLoggedIn} onFailed={setFailure} />
                   </Page>
-                  <Page current={atProject}>{projectPage}</Page>
+                  <Page current={shown !== null}>{projectPage}</Page>
                 </AdwCarousel>
                 <AdwCarouselIndicatorDots nPages={2} position={position} style={{ padding: '12px 0 18px' }} />
               </GtkBox>

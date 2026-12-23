@@ -222,16 +222,13 @@ function registerIpc(): void {
   ipc.handle('app:set-autostart', async (_e, enabled) => setAutostart(enabled));
   ipc.handle('google:wait-client-file', async () => waitForGoogleClientFile(app.getPath('downloads')));
   ipc.handle('google:choose-client-file', async (e) => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    const options: Electron.OpenDialogOptions = {
+    const { filePaths } = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender)!, {
       title: 'Choose the File From Google',
       defaultPath: app.getPath('downloads'),
       filters: [{ name: 'JSON', extensions: ['json'] }],
       properties: ['openFile'],
-    };
-    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
-    const file = result.canceled ? undefined : result.filePaths[0];
-    return file ? readFile(file, 'utf8') : null;
+    });
+    return filePaths[0] ? readFile(filePaths[0], 'utf8') : null;
   });
 }
 

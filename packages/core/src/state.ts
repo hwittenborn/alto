@@ -15,11 +15,8 @@ export interface RemoteView {
   /** Short account description (`alice@cloud.example.com`), when known. */
   account: string | null;
   usage: RemoteUsage | null;
-  /**
-   * A Google Drive account that has no Google Cloud project of the user's own
-   * yet (see `setGoogleProject`). Its folders don't sync until it has one.
-   */
-  needsGoogleProject: boolean;
+  /** A Google Drive account that doesn't sync until it has a project (see `setGoogleProject`). */
+  needsGoogleProject?: boolean;
   /** The email of a Google Drive account that needs a project, once it's known. */
   googleEmail?: string;
 }
@@ -127,9 +124,8 @@ export interface AltoApi {
   /** Sync every folder of one remote. */
   syncRemote(name: string): Promise<void>;
   /**
-   * Count a Google Drive account's requests against the user's own Google
-   * Cloud project, read from the client file that `GOOGLE_PROJECT_SETUP_URL`
-   * downloads. Alto checks with Google that the account can use it first.
+   * Count a Google Drive account's requests against the user's own project,
+   * from the file that `googleProjectSetupUrl` downloads, if Google accepts it.
    */
   setGoogleProject(remote: string, clientFile: string): Promise<ActionResult<{ project: string }>>;
 }

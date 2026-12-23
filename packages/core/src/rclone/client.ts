@@ -138,7 +138,7 @@ export class RcloneClient {
   private readonly authHeader?: string;
   private readonly fetchImpl: typeof fetch;
   private readonly jobPollInterval: number;
-  private readonly remoteHeaders = new Map<string, Record<string, string>>();
+  private readonly remoteHeaders = new Map<string, { Key: string; Value: string }[]>();
 
   constructor(options: RcloneClientOptions) {
     this.url = options.url.endsWith('/') ? options.url : `${options.url}/`;
@@ -150,42 +150,23 @@ export class RcloneClient {
   }
 
   /**
-   * Send these HTTP headers with every request rclone makes to a remote (or
-   * none, with null). rclone has no per-remote setting for headers, so they're
-   * given in `_config` with each call that names the remote. rclone keeps an
-   * Fs once it's made, with the headers it was made with: clear its cache
-   * (`clearFsCache`) after changing them.
+   * Send these HTTP headers with every request rclone makes to a remote. rclone
+   * has no setting for that, so each call that names the remote carries them.
+   * rclone keeps using the old ones until `clearFsCache`.
    */
-  setRemoteHeaders(remote: string, headers: Record<string, string> | null): void {
-    if (headers && Object.keys(headers).length > 0) this.remoteHeaders.set(remote, headers);
-    else this.remoteHeaders.delete(remote);
-  }
-
-  /** `params` with the headers of the remotes it names. */
-  private withRemoteHeaders(params: Record<string, unknown>): Record<string, unknown> {
-    if (this.remoteHeaders.size === 0) return params;
-    const headers: Record<string, string> = {};
-    for (const key of ['fs', 'srcFs', 'dstFs']) {
-      const fs = params[key];
-      // `name:path`; connection strings (`:backend:path`) and local paths name no remote.
-      const match = typeof fs === 'string' ? /^([^:/\\][^:]*):/.exec(fs) : null;
-      Object.assign(headers, match ? this.remoteHeaders.get(match[1]!) : undefined);
-    }
-    if (Object.keys(headers).length === 0) return params;
-    const config = (params._config ?? {}) as Record<string, unknown>;
-    const given = (config.Headers ?? []) as { Key: string; Value: string }[];
-    return {
-      ...params,
-      _config: {
-        ...config,
-        Headers: [...given, ...Object.entries(headers).map(([Key, Value]) => ({ Key, Value }))],
-      },
-    };
+  setRemoteHeaders(remote: string, headers: Record<string, string>): void {
+    this.remoteHeaders.set(
+      remote,
+      Object.entries(headers).map(([Key, Value]) => ({ Key, Value })),
+    );
   }
 
   /** Call any rc method. */
   async call<T = unknown>(method: string, params: Record<string, unknown> = {}, options: CallOptions = {}): Promise<T> {
-    params = this.withRemoteHeaders(params);
+    const Headers = [params.fs, params.srcFs, params.dstFs].flatMap(
+      (fs) => (typeof fs === 'string' && this.remoteHeaders.get(fs.split(':')[0]!)) || [],
+    );
+    if (Headers.length > 0) params = { ...params, _config: { Headers } };
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (this.authHeader) headers.Authorization = this.authHeader;
 

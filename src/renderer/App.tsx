@@ -491,8 +491,7 @@ function Shell() {
   const needsGoogleProject = useAltoState((s) => s.remotes.filter((r) => r.needsGoogleProject).map((r) => r.name));
   const [setupDismissed, setSetupDismissed] = useState<string[]>([]);
   const setupCandidates = needsGoogleProject.filter((name) => !setupDismissed.includes(name));
-  const setupRemote =
-    dialog !== null ? null : selected && setupCandidates.includes(selected) ? selected : (setupCandidates[0] ?? null);
+  const setupRemote = dialog ? null : (setupCandidates.find((n) => n === selected) ?? setupCandidates[0] ?? null);
 
   // Keep a valid selection.
   useEffect(() => {
@@ -676,7 +675,7 @@ function Shell() {
       )}
       <LoginDialog
         visible={dialog === 'login'}
-        onClosed={() => setDialog((d) => (d === 'login' ? null : d))}
+        onClosed={() => setDialog(null)}
         onGoogleDrive={() => setDialog('google-login')}
         onLoggedIn={(name) => {
           setDialog(null);
@@ -699,7 +698,7 @@ function Shell() {
         remote={setupRemote}
         onLoggedIn={setGoogleLoggedIn}
         onClosed={() => {
-          setDialog((d) => (d === 'google-login' ? null : d));
+          setDialog(null);
           // Don't go on to the next account's setup either.
           setSetupDismissed(needsGoogleProject);
         }}
