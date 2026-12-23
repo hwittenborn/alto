@@ -21,7 +21,7 @@ export interface RemoteView {
    */
   needsGoogleProject: boolean;
   /** The email of a Google Drive account that needs a project, once it's known. */
-  googleEmail: string | null;
+  googleEmail?: string;
 }
 
 export interface FolderView extends FolderRecord {

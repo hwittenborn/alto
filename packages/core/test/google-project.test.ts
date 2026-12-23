@@ -444,7 +444,7 @@ describe('Google Drive accounts', () => {
         () => token('good', '2999-01-01T00:00:00Z'),
         () => new Response('{}', { status: 401 }),
       );
-      expect(refused.email).toBeNull();
+      expect(refused.email).toBeUndefined();
       expect((await start(() => ({}), alice)).asked).toEqual([]);
       expect((await start(() => token('good', '2999-01-01T00:00:00Z'), alice, 'alto-123456')).asked).toEqual([]);
     });

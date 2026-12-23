@@ -237,7 +237,7 @@ export class Alto implements AltoClient {
         account: describeAccount(cfg),
         usage: this.usage.get(r.name) ?? null,
         needsGoogleProject: this.needsGoogleProject(r.name),
-        googleEmail: this.googleEmails.get(r.name) ?? null,
+        googleEmail: this.googleEmails.get(r.name),
       };
     });
     const folders: FolderView[] = this.config.folders.map((f) => {
