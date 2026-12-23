@@ -137,7 +137,7 @@ function PackageRow({ p }: { p: Package }) {
   const available = p.action || p.files;
   return (
     <li
-      className={`grid grid-cols-[36px_minmax(0,1fr)_256px] items-center gap-[18px] py-4 [&+&]:[border-top:1px_solid_var(--line)] max-[640px]:grid-cols-[36px_minmax(0,1fr)] max-[640px]:gap-x-3.5 max-[640px]:gap-y-3 ${available ? '' : '[&_.tile]:opacity-55'}`}
+      className={`grid grid-cols-[36px_minmax(0,1fr)_216px] items-center gap-[18px] py-5 [&+&]:[border-top:1px_solid_var(--line)] max-[600px]:grid-cols-[36px_minmax(0,1fr)] max-[600px]:gap-x-3.5 max-[600px]:gap-y-3 ${available ? '' : '[&_.tile]:opacity-55'}`}
       id={p.id}
     >
       <Icon
@@ -177,7 +177,7 @@ function PackageRow({ p }: { p: Package }) {
         </p>
       </div>
       {available && (
-        <div className="flex flex-col gap-2 max-[640px]:col-span-full [&_.button]:whitespace-nowrap">
+        <div className="flex flex-col gap-3 max-[600px]:col-span-full [&_.button]:whitespace-nowrap">
           {p.action && (
             <a className="button primary small" href={p.action.href}>
               <Icon svg={downloadIcon()} />
@@ -188,7 +188,7 @@ function PackageRow({ p }: { p: Package }) {
             arches.map((arch) => (
               <a
                 key={arch.id}
-                className={`button small ${'beta' in arch ? '' : 'primary'}`}
+                className={`button small relative ${'beta' in arch ? '' : 'primary'}`}
                 href={releaseFile(p.files![arch.id])}
                 download=""
               >
@@ -196,7 +196,11 @@ function PackageRow({ p }: { p: Package }) {
                 <span>
                   Download <span className="visually-hidden">{p.name} </span>for {arch.name}
                 </span>
-                {'beta' in arch && <span className="chip">Beta</span>}
+                {'beta' in arch && (
+                  <span className="chip absolute -top-2 -right-1.5 text-[0.68rem] px-[7px] py-px bg-card shadow-[inset_0_0_0_1px_var(--line)]">
+                    Beta
+                  </span>
+                )}
               </a>
             ))}
         </div>
