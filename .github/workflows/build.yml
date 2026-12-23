@@ -9,12 +9,16 @@ on:
 
 jobs:
   build:
+    # main's ruleset requires these jobs by name.
+    name: build (${{ matrix.arch }})
     strategy:
       matrix:
-        # x64 and ARM64: each builds its own packages. Pinned to 24.04:
-        # electron-installer-redhat (the rpm maker) breaks with the newer
-        # rpmbuild on 26.04 (electron-userland/electron-installer-redhat#343).
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        # Pinned to 24.04: electron-installer-redhat (the rpm maker) breaks with
+        # the newer rpmbuild on 26.04
+        # (electron-userland/electron-installer-redhat#343).
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
     env:
       ALTO_RELEASE: ${{ inputs.release && '1' || '' }}
