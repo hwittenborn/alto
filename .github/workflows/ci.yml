@@ -21,6 +21,9 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run format:check
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uvx ruff@0.17.8 check
+      - run: uvx ruff@0.17.8 format --check
 
   test:
     runs-on: ubuntu-latest
