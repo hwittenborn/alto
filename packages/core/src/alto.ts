@@ -133,6 +133,8 @@ export class Alto implements AltoClient {
   /** Google Drive remotes whose project Google doesn't accept any more, and since when. */
   private readonly refusedProjects = new Map<string, number>();
   private readonly checkingProjects = new Set<string>();
+  /** Setups in progress (`setGoogleProject`). */
+  private readonly projectSetups = new Map<RemoteRecord, Promise<ActionResult<{ project: string }>>>();
 
   constructor(options: AltoOptions) {
     this.rclone = options.rclone;
@@ -557,6 +559,19 @@ export class Alto implements AltoClient {
     const record = this.config.remotes.find((r) => r.name === remote);
     if (!record || record.provider !== 'gdrive')
       return fail('unknown-remote', `'${remote}' isn't a Google Drive account.`);
+    // One at a time: they'd change the project under each other's requests.
+    const running = this.projectSetups.get(record);
+    if (running) return running;
+    const setup = this.setUpGoogleProject(record, clientFile).finally(() => this.projectSetups.delete(record));
+    this.projectSetups.set(record, setup);
+    return setup;
+  }
+
+  private async setUpGoogleProject(
+    record: RemoteRecord,
+    clientFile: string,
+  ): Promise<ActionResult<{ project: string }>> {
+    const remote = record.name;
     const project = parseGoogleClientFile(clientFile);
     if (!project) {
       return fail('invalid', 'That isn’t the file Google’s setup downloads', {

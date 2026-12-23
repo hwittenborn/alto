@@ -224,17 +224,22 @@ export function GoogleDriveDialog({
   // A fresh flow each time the dialog opens.
   const [flow, setFlow] = useState(0);
   const [position, setPosition] = useState(0);
-  const [checking, setChecking] = useState(false);
+  // Accounts whose project is being checked. That goes on when the dialog is
+  // closed, and opening it again shows it.
+  const [checking, setChecking] = useState<string[]>([]);
+  const checkingRef = useRef(checking);
+  checkingRef.current = checking;
   const [failure, setFailure] = useState<ActionError | null>(null);
   const current = useRef(remote);
   current.current = remote;
+  const heldRef = useRef(held);
+  heldRef.current = held;
 
   const use = async (text: string | null) => {
     const name = current.current;
-    if (text === null || name === null) return;
-    closedRef.current = false;
+    if (text === null || name === null || checkingRef.current.includes(name)) return;
     setHeld(name);
-    setChecking(true);
+    setChecking((names) => [...names, name]);
     const result = await alto.setGoogleProject(name, text).catch((err: unknown) => ({
       ok: false as const,
       error: {
@@ -243,27 +248,33 @@ export function GoogleDriveDialog({
         detail: err instanceof Error ? err.message : String(err),
       },
     }));
-    if (result.ok && !closedRef.current) {
+    setChecking((names) => names.filter((n) => n !== name));
+    // It may have been closed since, or be on another account.
+    const open = heldRef.current === name && !closedRef.current;
+    if (result.ok && open) {
       // Someone who has just signed in goes on to their account.
       if (signedInHere) {
         toast(`${name} is set up`);
         setClosed(true);
       } else {
-        setChecking(false);
         setFinished(true);
       }
       return;
     }
-    setChecking(false);
-    setHeld(null);
+    setHeld((h) => (h === name ? null : h));
     if (result.ok) toast(`${name} is set up`);
     else setFailure(result.error);
   };
 
+  // Opened again during its check: stay on it, as when it's started here.
+  useEffect(() => {
+    if (remote !== null && held === null && checking.includes(remote)) setHeld(remote);
+  }, [remote, held, checking]);
+
   // Watch the Downloads folder while an account needs its project, and again
   // after a file that didn't work out.
   useEffect(() => {
-    if (remote === null || held !== null || failure) return;
+    if (remote === null || held !== null || checking.includes(remote) || failure) return;
     let active = true;
     void host.waitForGoogleClientFile().then((text) => {
       if (active) void use(text);
@@ -272,7 +283,7 @@ export function GoogleDriveDialog({
       active = false;
       host.stopWaitingForGoogleClientFile();
     };
-  }, [remote, held, failure]);
+  }, [remote, held, checking, failure]);
 
   const close = () => {
     closedRef.current = true;
@@ -287,7 +298,7 @@ export function GoogleDriveDialog({
     <ProjectPage
       key={shown ?? ''}
       signedInHere={signedInHere}
-      checking={checking}
+      checking={shown !== null && checking.includes(shown)}
       onChooseFile={() => void host.chooseGoogleClientFile().then(use)}
     />
   );
@@ -300,9 +311,9 @@ export function GoogleDriveDialog({
         contentHeight={620}
         onClosed={close}
         onHidden={() => {
+          closedRef.current = false;
           setClosed(false);
           setHeld(null);
-          if (finished || signedInHere) setChecking(false);
           setFinished(false);
           setSignedInHere(false);
           setAtProject(false);

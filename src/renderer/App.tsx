@@ -700,7 +700,8 @@ function Shell() {
         onLoggedIn={setGoogleLoggedIn}
         onClosed={() => {
           setDialog((d) => (d === 'google-login' ? null : d));
-          if (setupRemote) setSetupDismissed((names) => [...names, setupRemote]);
+          // Don't go on to the next account's setup either.
+          setSetupDismissed(needsGoogleProject);
         }}
       />
       <AboutDialog visible={dialog === 'about'} onClosed={() => setDialog(null)} />

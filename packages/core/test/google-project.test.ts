@@ -246,6 +246,23 @@ describe('Google Drive accounts', () => {
     await alto.stop();
   });
 
+  it('stick with the first file while it is being checked', async () => {
+    let refuse = true;
+    const { alto, storage, calls } = await setup({ type: 'drive', client_id: ALTO_CLIENT }, () => {
+      if (refuse) throw new Error(USER_PROJECT_DENIED);
+      return { total: 100 };
+    });
+    const first = alto.setGoogleProject('Drive', clientFile('alto-123456'));
+    const second = alto.setGoogleProject('Drive', clientFile('superb-avatar-518407-k2'));
+    setTimeout(() => (refuse = false), 25);
+    expect(await first).toMatchObject({ ok: true });
+    expect(await second).toEqual(await first);
+    expect(await storage.loadConfig()).toMatchObject({ remotes: [{ googleProject: 'alto-123456' }] });
+    const asked = calls.filter((c) => c.method === 'operations/about').map((c) => headersOf(c)[0]?.Value);
+    expect(new Set(asked)).toEqual(new Set(['alto-123456']));
+    await alto.stop();
+  });
+
   it("don't use a project that couldn't be saved", async () => {
     const { alto, storage, calls } = await setup({ type: 'drive', client_id: ALTO_CLIENT });
     const save = storage.saveConfig.bind(storage);
