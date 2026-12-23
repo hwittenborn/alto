@@ -10,8 +10,8 @@ import { execFile } from 'node:child_process';
 import { chmod, copyFile, mkdir, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { writeBuildInfo } from './packages/node/src/build-info.ts';
-import { installedRclone, installRclone, RCLONE_VERSION } from './packages/node/src/rclone-install.ts';
+import { writeBuildInfo } from '../../packages/node/src/build-info.ts';
+import { installedRclone, installRclone, RCLONE_VERSION } from '../../packages/node/src/rclone-install.ts';
 
 /** Shared by the deb and rpm packages. */
 const linuxOptions = {

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Render Alto's PNG icons from the SVGs in assets/. Forge runs this before
+// Render Alto's PNG icons from SVGs into assets/. Forge runs this before
 // `start`, `package` and `make` (the generateAssets hook in forge.config.ts);
 // only the SVGs are checked in.
 //
-// - assets/icons/com.hunterwittenborn.Alto.svg becomes
+// - The repository's assets/icons/com.hunterwittenborn.Alto.svg becomes
 //   assets/icons/hicolor/<size>x<size>/com.hunterwittenborn.Alto.png, for the
 //   window, notifications and the deb/rpm packages.
 // - assets/tray/<status>.svg becomes assets/tray/<status>.png (22px) and
@@ -16,7 +16,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
-const assets = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets');
+const app = join(dirname(fileURLToPath(import.meta.url)), '..');
+const assets = join(app, 'assets');
+/** Assets shared with the other apps. */
+const sharedAssets = join(app, '..', '..', 'assets');
 
 /** Rasterize with librsvg (as GNOME does) straight at `size`, not by scaling a larger render. */
 async function render(svg, size, out) {
@@ -28,7 +31,7 @@ async function render(svg, size, out) {
     .toFile(out);
 }
 
-const appIcon = readFileSync(join(assets, 'icons', 'com.hunterwittenborn.Alto.svg'), 'utf8');
+const appIcon = readFileSync(join(sharedAssets, 'icons', 'com.hunterwittenborn.Alto.svg'), 'utf8');
 for (const size of [16, 32, 48, 64, 128, 256, 512]) {
   await render(appIcon, size, join(assets, 'icons', 'hicolor', `${size}x${size}`, 'com.hunterwittenborn.Alto.png'));
 }

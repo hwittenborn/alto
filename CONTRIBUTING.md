@@ -15,7 +15,7 @@ npm start              # run the app with hot reload
 | `npm run lint` / `typecheck` | ESLint / TypeScript                                                                                        |
 | `npm run format`             | Prettier                                                                                                   |
 | `npm run package` / `make`   | Package the app / build `.deb`, `.rpm` and `.zip` distributables                                           |
-| `npm run icons`              | Render the PNG icons from the SVGs in `assets/` (`start`, `package` and `make` do this first)              |
+| `npm run icons`              | Render the PNG icons from their SVGs (`start`, `package` and `make` do this first)              |
 
 Pull requests are squash merged, so their title becomes the commit on `main`. Titles have to follow
 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (like `fix: keep the window size`), since
@@ -39,7 +39,7 @@ Alto is split into packages so the sync engine can be reused outside Electron (i
 | `packages/core`  | `@alto/core`: platform-independent rclone rc client, providers, sync planner and engine, state, RPC    |
 | `packages/node`  | `@alto/node`: Node adapters for the rclone daemon, the local file system (chokidar) and SQLite storage |
 | `packages/react` | `@alto/react`: renderer-independent React hooks over the Alto state                                    |
-| `src/`           | The Electron app: the main process (tray, notifications, autostart, sign-in page) and the gtk-js UI    |
+| `apps/desktop`   | The Electron app: the main process (tray, notifications, autostart, sign-in page) and the gtk-js UI    |
 | `apps/website`   | The website, with the app running live in the page, and the pictures of Alto made from it              |
 
 ## How it works
@@ -47,7 +47,7 @@ Alto is split into packages so the sync engine can be reused outside Electron (i
 ### rclone
 
 Alto ships with its own copy of rclone, pinned by `RCLONE_VERSION` in `packages/node/src/rclone-install.ts`.
-`npm start`, `npm run package` and `npm run make` download that release into `.rclone/<arch>/` the first time (and
+`npm start`, `npm run package` and `npm run make` download that release into `apps/desktop/.rclone/<arch>/` the first time (and
 reuse it after that), checking it against the release's checksums. Packaged builds include it as
 `resources/bin/rclone`, and `npm start` runs it straight from `.rclone/`. To move to another rclone release, change
 `RCLONE_VERSION`.
@@ -90,7 +90,7 @@ a matter of describing how to log in to it. Everything lives in `packages/core/s
 Then, outside of `providers.ts`:
 
 - If its logo is in [selfh.st/icons](https://selfh.st/icons), set `iconSlug` (and `color: 'FFFFFF'`) and import it
-  into `LOGOS` in `src/renderer/providers.tsx`. If it isn't, add the logo to `assets/logos` as a 1em square SVG and
+  into `LOGOS` in `apps/desktop/src/renderer/providers.tsx`. If it isn't, add the logo to `assets/logos` as a 1em square SVG and
   import that instead. Without one, the provider gets a generic folder icon.
 - If a field needs more than a required check, add the validation to `packages/core/src/validation.ts`.
 - Add the provider to the list in the README.

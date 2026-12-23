@@ -48,7 +48,7 @@ export interface ProviderDefinition {
   fields: ProviderField[];
   /** Brand colour used for avatars, as a hex string without `#`. White behind a full-color logo. */
   color: string;
-  /** Key of the provider's logo in `LOGOS` (src/renderer/providers.tsx), when it has one. */
+  /** Key of the provider's logo in `LOGOS` (apps/desktop/src/renderer/providers.tsx), when it has one. */
   iconSlug?: string;
   /** Generic GTK icon name used when there is no brand icon. */
   fallbackIcon: string;

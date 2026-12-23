@@ -20,7 +20,7 @@ import {
 import { createGtkIconFromSvg } from '@gtk-js/icon-helpers';
 import * as adwaitaIcons from '@gtk-js/icons-adwaita';
 import googleGSvg from '../../assets/auth/google-g.svg?raw';
-import appIconSvg from '../../assets/icons/com.hunterwittenborn.Alto.svg?raw';
+import appIconSvg from '../../../../assets/icons/com.hunterwittenborn.Alto.svg?raw';
 import { Component, type ReactNode, useCallback, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { AddFolderDialog } from './components/AddFolderDialog';
 import { AboutDialog, PreferencesDialog } from './components/AppDialogs';

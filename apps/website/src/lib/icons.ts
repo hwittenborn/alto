@@ -18,7 +18,7 @@ const sets = new Map<string, IconSet>();
 /**
  * The logos kept in the repository (assets/logos), as a set named `alto`:
  * those no icon set has (yet). The app imports the same files
- * (src/renderer/providers.tsx).
+ * (apps/desktop/src/renderer/providers.tsx).
  */
 function altoSet(): IconSet {
   const dir = path.join(REPO_ROOT, 'assets/logos');

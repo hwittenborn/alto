@@ -53,9 +53,9 @@ apps:
 parts:
   alto:
     # The app as Forge packages it (Electron, Alto and the bundled rclone).
-    # CI runs `electron-forge make` before snapcraft.
+    # CI runs `npm run make` before snapcraft.
     plugin: dump
-    source: out/Alto-linux-x64
+    source: apps/desktop/out/Alto-linux-x64
     organize:
       '*': opt/alto/
     override-build: |
@@ -64,10 +64,10 @@ parts:
       craftctl set version="$(python3 -c 'import json, sys; info = json.load(open(sys.argv[1])); print(info["version"] if info["release"] else info["commit"])' "${CRAFT_PROJECT_DIR}/packages/node/src/build-info.generated.json")"
 
   desktop:
-    # The launcher the deb, rpm and AppImage use (assets/linux/alto.desktop),
+    # The launcher the deb, rpm and AppImage use (apps/desktop/assets/linux/alto.desktop),
     # with its icon pointed at the snap's.
     plugin: nil
-    source: assets/linux
+    source: apps/desktop/assets/linux
     override-build: |
       install -D -m644 alto.desktop "${CRAFT_PART_INSTALL}/usr/share/applications/alto.desktop"
       sed -i 's|^Icon=alto$|Icon=${SNAP}/meta/gui/icon.svg|' "${CRAFT_PART_INSTALL}/usr/share/applications/alto.desktop"

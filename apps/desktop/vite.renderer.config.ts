@@ -5,14 +5,14 @@ import icons from 'unplugin-icons/vite';
 import { watch } from 'chokidar';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { gitHeadFiles, writeBuildInfo } from './packages/node/src/build-info.ts';
+import { gitHeadFiles, writeBuildInfo } from '../../packages/node/src/build-info.ts';
 
 const pkg = JSON.parse(readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'));
 
 /** Turn the newest CHANGELOG.md section into AppStream-style markup for the About dialog. */
 function releaseNotes(): string {
   try {
-    const text = readFileSync(path.resolve(__dirname, 'CHANGELOG.md'), 'utf8');
+    const text = readFileSync(path.resolve(__dirname, '../../CHANGELOG.md'), 'utf8');
     const section = text.split(/^## /m).find((s) => s.startsWith(`[${pkg.version}]`)) ?? '';
     const items = section
       .split('\n')
@@ -95,9 +95,9 @@ export default defineConfig({
       '@': path.resolve(__dirname, 'src'),
       // The workspace packages by their sources (rather than through
       // node_modules), so the dev server watches and reloads them.
-      '@alto/core': path.resolve(__dirname, 'packages/core/src/index.ts'),
-      '@alto/react': path.resolve(__dirname, 'packages/react/src/index.tsx'),
-      '@alto/node/build-info.json': path.resolve(__dirname, 'packages/node/src/build-info.generated.json'),
+      '@alto/core': path.resolve(__dirname, '../../packages/core/src/index.ts'),
+      '@alto/react': path.resolve(__dirname, '../../packages/react/src/index.tsx'),
+      '@alto/node/build-info.json': path.resolve(__dirname, '../../packages/node/src/build-info.generated.json'),
     },
     dedupe: ['react', 'react-dom'],
   },

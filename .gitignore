@@ -9,13 +9,13 @@ coverage/
 .env
 .DS_Store
 
-# The rclone releases the build bundles (forge.config.ts)
+# The rclone releases the build bundles (apps/desktop/forge.config.ts)
 .rclone/
 
 # PNG icons rendered from the SVGs by `npm run icons` (Forge runs it before
 # start, package and make)
-assets/icons/hicolor/
-assets/tray/*.png
+apps/desktop/assets/icons/hicolor/
+apps/desktop/assets/tray/*.png
 
 # Build information generated at build time (packages/node/src/build-info.ts)
 packages/node/src/build-info.generated.json
