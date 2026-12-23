@@ -246,9 +246,9 @@ export default function InstallPage() {
             <h2 id="linux" className="text-[1.5rem] font-medium tracking-[-0.03em] m-0">
               Linux
             </h2>
+            <p>Most computers are x64 (Intel or AMD).</p>
             <p>
-              Most computers are x64 (Intel or AMD). ARM64 is in beta:{' '}
-              <Link href={`${LINKS.github}/discussions/364`}>let us know how it works</Link>.
+              ARM64 is in beta: <Link href={`${LINKS.github}/discussions/364`}>let us know how it works</Link>.
             </p>
           </div>
         </div>
