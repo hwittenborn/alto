@@ -235,7 +235,14 @@ export function GoogleDriveDialog({
     closedRef.current = false;
     setHeld(name);
     setChecking(true);
-    const result = await alto.setGoogleProject(name, text);
+    const result = await alto.setGoogleProject(name, text).catch((err: unknown) => ({
+      ok: false as const,
+      error: {
+        code: 'unknown',
+        message: 'Unable to finish the setup',
+        detail: err instanceof Error ? err.message : String(err),
+      },
+    }));
     if (result.ok && !closedRef.current) {
       // Someone who has just signed in goes on to their account.
       if (signedInHere) {

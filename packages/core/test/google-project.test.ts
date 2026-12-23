@@ -246,6 +246,23 @@ describe('Google Drive accounts', () => {
     await alto.stop();
   });
 
+  it("don't use a project that couldn't be saved", async () => {
+    const { alto, storage, calls } = await setup({ type: 'drive', client_id: ALTO_CLIENT });
+    const save = storage.saveConfig.bind(storage);
+    storage.saveConfig = async () => {
+      throw new Error('database or disk is full');
+    };
+    const result = await alto.setGoogleProject('Drive', clientFile('superb-avatar-518407-k2'));
+    expect(result).toMatchObject({ ok: false, error: { code: 'storage', detail: 'database or disk is full' } });
+    expect(alto.store.getState().remotes[0]!.needsGoogleProject).toBe(true);
+    await alto.listRemoteFolders('Drive', '');
+    expect(headersOf(calls.at(-1))).toEqual([]);
+
+    storage.saveConfig = save;
+    expect(await alto.setGoogleProject('Drive', clientFile('superb-avatar-518407-k2'))).toMatchObject({ ok: true });
+    await alto.stop();
+  });
+
   it('with a custom client of their own need no setup', async () => {
     const { alto } = await setup({ type: 'drive', client_id: 'mine.apps.googleusercontent.com' });
     expect(alto.store.getState().remotes[0]!.needsGoogleProject).toBe(false);
@@ -285,7 +302,7 @@ describe('Google Drive accounts', () => {
         googleProjectWait: { timeout: 60, interval: 10 },
       });
       const needsSetup = () => alto.store.getState().remotes[0]!.needsGoogleProject;
-      return { alto, storage, google, needsSetup };
+      return { alto, storage, google, needsSetup, calls: rclone.calls };
     }
 
     it('need the setup again, and sync once they have a new one', async () => {
@@ -312,15 +329,29 @@ describe('Google Drive accounts', () => {
       await alto.stop();
     });
 
-    it("don't after a refusal that passes, or once the project works again", async () => {
-      const { alto, google, needsSetup } = await running();
+    it('ask Google directly before needing the setup, and only once', async () => {
+      const { alto, google, needsSetup, calls } = await running();
       await alto.start();
+      const asked = () => calls.filter((c) => c.method === 'operations/about').length;
+      await vi.waitFor(() => expect(asked()).toBe(1));
+
+      // Refused while syncing, but not when asked.
       google.error = SERVICE_DISABLED;
       await alto.engine.get('docs')!.sync();
-      setTimeout(() => (google.error = null), 70);
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      google.error = null;
+      await vi.waitFor(() => expect(asked()).toBe(2));
       expect(needsSetup()).toBe(false);
 
+      google.error = SERVICE_DISABLED;
+      await alto.engine.get('docs')!.sync();
+      await vi.waitFor(() => expect(needsSetup()).toBe(true));
+      expect(asked()).toBe(3);
+      await alto.stop();
+    });
+
+    it("don't once the project works again", async () => {
+      const { alto, google, needsSetup } = await running();
+      await alto.start();
       google.error = SERVICE_DISABLED;
       await alto.engine.get('docs')!.sync();
       await vi.waitFor(() => expect(needsSetup()).toBe(true));

@@ -311,14 +311,18 @@ export class Alto implements AltoClient {
     }
   }
 
-  /** Ask for the setup again if Google keeps refusing a remote's project. */
+  /**
+   * Ask for the setup again if Google refuses a remote's project when asked
+   * directly too. There's no waiting for it to come around, as for a new
+   * project (`askGoogle`): this one worked before, so something changed.
+   */
   private async checkGoogleProject(name: string): Promise<void> {
     const record = this.config.remotes.find((r) => r.name === name);
     const project = record?.googleProject;
     if (!record || !project || this.refusedProjects.has(name) || this.checkingProjects.has(name)) return;
     this.checkingProjects.add(name);
     try {
-      await this.askGoogle(record);
+      await this.rclone.about(`${name}:`);
     } catch (err) {
       const refused = googleProjectError(err instanceof Error ? err.message : String(err)) !== null;
       if (refused && record.googleProject === project && this.config.remotes.includes(record)) {
@@ -580,8 +584,18 @@ export class Alto implements AltoClient {
     }
 
     record.googleProject = project;
+    try {
+      await this.saveConfig();
+    } catch (err) {
+      // Not kept, so not used either: it would be gone after a restart.
+      record.googleProject = previous;
+      await tryProject(previous);
+      return fail('storage', 'Unable to save the setup', {
+        body: 'Check that your disk isn’t full, then choose the file again.',
+        detail: err instanceof Error ? err.message : String(err),
+      });
+    }
     this.refusedProjects.delete(remote);
-    await this.saveConfig();
     this.usage.set(remote, { used: about.used, total: about.total, free: about.free });
     for (const folder of this.config.folders) {
       if (folder.remote === remote) this.engine.add({ ...folder });
