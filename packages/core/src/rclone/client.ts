@@ -206,7 +206,7 @@ export class RcloneClient {
     options.signal?.addEventListener('abort', onAbort, { once: true });
 
     try {
-      for (;;) {
+      for (let poll = 0; ; poll++) {
         const status = await this.call<RcloneJobStatus>('job/status', { jobid });
         options.onPoll?.(status);
         if (status.finished) {
@@ -215,7 +215,8 @@ export class RcloneClient {
           }
           return status.output as T;
         }
-        await delay(this.jobPollInterval, options.signal);
+        const wait = poll < 6 ? Math.min(50, this.jobPollInterval) : this.jobPollInterval;
+        await delay(wait, options.signal);
       }
     } finally {
       options.signal?.removeEventListener('abort', onAbort);

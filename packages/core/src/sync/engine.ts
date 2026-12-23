@@ -68,7 +68,7 @@ export class SyncEngine {
       pollInterval: 30_000,
       debounce: 500,
       folderConcurrency: 2,
-      transferConcurrency: 4,
+      transferConcurrency: 6,
       onChange: () => {},
       ...defined,
     };
@@ -81,6 +81,13 @@ export class SyncEngine {
 
   get(id: string): SyncFolder | undefined {
     return this.folders.get(id)?.folder;
+  }
+
+  /** Update how many parallel transfers each folder runs (clamped to 1–12). */
+  setTransferConcurrency(concurrency: number): void {
+    const clamped = Math.max(1, Math.min(12, Math.round(concurrency)));
+    this.opts.transferConcurrency = clamped;
+    for (const s of this.folders.values()) s.folder.setConcurrency(clamped);
   }
 
   /** Cached `fsinfo` for a remote. */

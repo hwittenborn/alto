@@ -178,6 +178,7 @@ export class SyncFolder {
   private readonly allowMassDeletion = new Set<Side>();
   private readonly heldDeletions = new Map<Side, string[]>();
   private lock: Promise<unknown> = Promise.resolve();
+  private flushLock: Promise<void> = Promise.resolve();
   private abort = new AbortController();
   /** Signal of the operation currently holding the lock. */
   private signal: AbortSignal = this.abort.signal;
@@ -206,6 +207,11 @@ export class SyncFolder {
   /** Whether a cycle is running: the engine follows up on what's asked for meanwhile once it ends. */
   get busy(): boolean {
     return this.cycleRunning;
+  }
+
+  /** Update parallel transfer concurrency for subsequent sync cycles (clamped to 1–12). */
+  setConcurrency(concurrency: number): void {
+    this.deps.concurrency = Math.max(1, Math.min(12, Math.round(concurrency)));
   }
 
   private fs(side: Side): string {
@@ -245,16 +251,21 @@ export class SyncFolder {
     this.pendingBaseline.set(path, entry);
   }
 
-  private async flushBaseline(): Promise<void> {
-    if (this.pendingBaseline.size === 0 || this.destroyed) return;
-    const upserts = new Map<string, BaselineEntry>();
-    const deletes = new Set<string>();
-    for (const [path, entry] of this.pendingBaseline) {
-      if (entry) upserts.set(path, entry);
-      else deletes.add(path);
-    }
-    this.pendingBaseline.clear();
-    await this.deps.storage.updateBaseline(this.id, { upserts, deletes });
+  private flushBaseline(): Promise<void> {
+    const run = async () => {
+      if (this.pendingBaseline.size === 0 || this.destroyed) return;
+      const upserts = new Map<string, BaselineEntry>();
+      const deletes = new Set<string>();
+      for (const [path, entry] of this.pendingBaseline) {
+        if (entry) upserts.set(path, entry);
+        else deletes.add(path);
+      }
+      this.pendingBaseline.clear();
+      await this.deps.storage.updateBaseline(this.id, { upserts, deletes });
+    };
+    const next = this.flushLock.then(run, run);
+    this.flushLock = next.catch(() => {});
+    return next;
   }
 
   // --- issues --------------------------------------------------------------
@@ -637,16 +648,22 @@ export class SyncFolder {
     publish();
 
     let completedBytes = 0;
-    const poll = setInterval(() => {
+    const pollStats = () => {
       void this.deps.rclone
         .stats(group)
         .then((stats) => {
-          progress.speed = stats.speed;
-          progress.bytesDone = Math.min(stats.bytes, progress.bytesTotal || stats.bytes);
+          const activeSpeed = (stats.transferring ?? []).reduce(
+            (sum, item) => sum + (item.speed || item.speedAvg || 0),
+            0,
+          );
+          progress.speed = activeSpeed > 0 ? activeSpeed : stats.speed;
+          progress.bytesDone = Math.max(completedBytes, Math.min(stats.bytes, progress.bytesTotal || stats.bytes));
           publish();
         })
         .catch(() => {});
-    }, 1000);
+    };
+    const initialPoll = setTimeout(pollStats, 150);
+    const poll = setInterval(pollStats, 350);
 
     const queue = new PQueue({ concurrency: Math.max(1, this.deps.concurrency) });
     const guarded = async (path: string, op: TransferOp, fn: () => Promise<void>) => {
@@ -688,16 +705,28 @@ export class SyncFolder {
         }
       }
 
-      // 2. Folders, parents first.
+      // 2. Folders, parents first (same-depth folders created in parallel).
       const mkdirs = actions
         .filter((a): a is Extract<PlanAction, { type: 'mkdir' }> => a.type === 'mkdir')
         .sort((a, b) => depth(a.path) - depth(b.path));
+      const mkdirsByDepth = new Map<number, Extract<PlanAction, { type: 'mkdir' }>[]>();
       for (const a of mkdirs) {
-        await guarded(a.path, a.side === 'local' ? 'mkdir-local' : 'mkdir-remote', async () => {
-          await this.deps.rclone.mkdir(this.fs(a.side), a.path, { signal });
-          const [l, r] = await Promise.all([this.statSide('local', a.path), this.statSide('remote', a.path)]);
-          if (l?.isDir && r?.isDir) this.setBaseline(a.path, baselineEntry(l, r));
-        });
+        const d = depth(a.path);
+        const bucket = mkdirsByDepth.get(d);
+        if (bucket) bucket.push(a);
+        else mkdirsByDepth.set(d, [a]);
+      }
+      for (const level of mkdirsByDepth.values()) {
+        for (const a of level) {
+          void queue.add(() =>
+            guarded(a.path, a.side === 'local' ? 'mkdir-local' : 'mkdir-remote', async () => {
+              await this.deps.rclone.mkdir(this.fs(a.side), a.path, { signal });
+              const [l, r] = await Promise.all([this.statSide('local', a.path), this.statSide('remote', a.path)]);
+              if (l?.isDir && r?.isDir) this.setBaseline(a.path, baselineEntry(l, r));
+            }),
+          );
+        }
+        await queue.onIdle();
       }
       // File replaced by a folder on the other side: swap before filling it.
       for (const a of actions) {
@@ -775,6 +804,7 @@ export class SyncFolder {
               a.path,
               a.from === 'local' ? baselineEntry(a.source, after) : baselineEntry(after, a.source),
             );
+            if (this.pendingBaseline.size >= 100) await this.flushBaseline();
           }),
         );
       }
@@ -854,6 +884,7 @@ export class SyncFolder {
       }
       await this.flushBaseline();
     } finally {
+      clearTimeout(initialPoll);
       clearInterval(poll);
       queue.clear();
       void this.deps.rclone.deleteStats(group).catch(() => {});

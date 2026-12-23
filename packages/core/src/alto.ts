@@ -563,6 +563,10 @@ export class Alto implements AltoClient {
     this.notify();
   }
 
+  setTransferConcurrency(concurrency: number): void {
+    this.engine.setTransferConcurrency(concurrency);
+  }
+
   private folderRecord(id: string): FolderRecord {
     const record = this.config.folders.find((f) => f.id === id);
     if (!record) throw new Error(`Unknown folder '${id}'`);
