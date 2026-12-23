@@ -6,8 +6,9 @@
   "license": "GPL-3.0-or-later",
   "main": "index.ts",
   "scripts": {
-    "start": "expo run:android",
-    "build:apk": "node scripts/build-apk.mjs",
+    "start": "npm run icons && expo run:android",
+    "build:apk": "npm run icons && node scripts/build-apk.mjs",
+    "icons": "node scripts/render-icon.mjs && node scripts/render-logos.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -34,7 +35,10 @@
     "zustand": "^5.0.8"
   },
   "devDependencies": {
+    "@iconify-json/selfhst": "^1.2.26",
+    "@iconify-json/simple-icons": "^1.2.101",
     "@types/react": "~19.3.0",
+    "sharp": "^0.35.5",
     "typescript": "~6.0.3"
   }
 }

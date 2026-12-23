@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Render the app's icon to assets/icon, from Alto's own. The PNGs are checked
-// in, so run this again when it changes.
+// Render the app's icon to assets/icon, and the one in its notifications to the
+// Android module, from Alto's own.
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,3 +46,11 @@ const shape = await sharp({ create: { width, height, channels: 4, background: '#
   .png()
   .toBuffer();
 await layer(shape, '#0000').toFile(join(out, 'monochrome.png'));
+
+// 24dp on the densest screens. Android scales it down for the others.
+const drawables = join(app, 'modules/alto-android/android/src/main/res/drawable-xxxhdpi');
+mkdirSync(drawables, { recursive: true });
+await sharp(shape)
+  .resize(96, 96, { fit: 'contain', background: '#0000' })
+  .png()
+  .toFile(join(drawables, 'alto_notification.png'));

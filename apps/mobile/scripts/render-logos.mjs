@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Render the providers' logos to assets/providers/<iconSlug>.png, from the same
-// SVGs the desktop app shows: Android can't draw SVGs itself. The PNGs are
-// checked in, so run this again when a logo changes.
+// SVGs the desktop app shows: Android can't draw SVGs itself.
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
