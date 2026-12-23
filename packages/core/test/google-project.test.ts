@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Alto } from '../src/alto.ts';
 import {
   GOOGLE_PROJECT_HEADER,
@@ -8,7 +8,7 @@ import {
 } from '../src/google-project.ts';
 import type { Platform } from '../src/platform.ts';
 import { getProvider } from '../src/providers.ts';
-import { RcloneClient } from '../src/rclone/client.ts';
+import { RcloneClient, RcloneError } from '../src/rclone/client.ts';
 import { MemoryStorage } from '../src/storage.ts';
 
 const ALTO_CLIENT = getProvider('gdrive').oauth!.clientId;
@@ -32,6 +32,10 @@ const SERVICE_DISABLED =
 const USER_PROJECT_DENIED =
   'googleapi: Error 403: Caller does not have required permission to use project someone-else-1. Grant the caller ' +
   'the roles/serviceusage.serviceUsageConsumer role, or a custom role with the serviceusage.services.use permission., forbidden';
+
+const PROJECT_DELETED =
+  "couldn't find root directory ID: googleapi: Error 400: Project 'projects/alto-123456' not found or deleted.\n" +
+  'Details:\n[{"reason": "USER_PROJECT_DENIED"}]\n, badRequest';
 
 interface Call {
   method: string;
@@ -89,7 +93,14 @@ describe('Google Cloud project files', () => {
   it("explains Google's refusals", () => {
     expect(googleProjectError(SERVICE_DISABLED)).toMatch(/isn’t turned on/);
     expect(googleProjectError(USER_PROJECT_DENIED)).toMatch(/different Google account/);
+    expect(googleProjectError(PROJECT_DELETED)).not.toBeNull();
     expect(googleProjectError('dial tcp: no such host')).toBeNull();
+    expect(googleProjectError('object not found')).toBeNull();
+  });
+
+  it("a deleted project doesn't make files look deleted", () => {
+    expect(new RcloneError('operations/stat', PROJECT_DELETED, 500).isNotFound).toBe(false);
+    expect(new RcloneError('operations/stat', 'object not found', 500).isNotFound).toBe(true);
   });
 
   it("only needs a project for Alto's (or rclone's) own client", () => {
@@ -240,5 +251,91 @@ describe('Google Drive accounts', () => {
     expect(alto.store.getState().remotes[0]!.needsGoogleProject).toBe(false);
     expect(alto.engine.get('docs')).toBeDefined();
     await alto.stop();
+  });
+
+  describe('whose project stops working', () => {
+    async function running(folders = true) {
+      const storage = new MemoryStorage();
+      await storage.saveConfig({
+        remotes: [{ name: 'Drive', provider: 'gdrive', addedAt: 1, googleProject: 'alto-123456' }],
+        folders: folders
+          ? [{ id: 'docs', remote: 'Drive', localPath: '/home/me/Documents', remotePath: 'Documents', addedAt: 2 }]
+          : [],
+      });
+      // Google's error for requests that count against the first project, while it has one.
+      const google: { error: string | null } = { error: null };
+      const answer = (body: unknown) => (params: Record<string, unknown>) => {
+        const project = headersOf({ method: '', params })[0]?.Value;
+        if (google.error && project === 'alto-123456') throw new Error(google.error);
+        return body;
+      };
+      const rclone = fakeRclone({
+        'core/version': () => ({ version: 'v1.75.2' }),
+        'config/dump': () => ({ Drive: { type: 'drive', client_id: ALTO_CLIENT } }),
+        'operations/about': answer({ total: 100 }),
+        'operations/fsinfo': answer({ Precision: 1, Hashes: [], Features: {} }),
+        'operations/list': answer({ list: [] }),
+        'operations/stat': answer({ item: { IsDir: true } }),
+      });
+      const alto = new Alto({
+        rclone: rclone.client,
+        storage,
+        platform,
+        autoSync: false,
+        googleProjectWait: { timeout: 60, interval: 10 },
+      });
+      const needsSetup = () => alto.store.getState().remotes[0]!.needsGoogleProject;
+      return { alto, storage, google, needsSetup };
+    }
+
+    it('need the setup again, and sync once they have a new one', async () => {
+      const { alto, storage, google, needsSetup } = await running();
+      await alto.start();
+      await alto.engine.get('docs')!.sync();
+      expect(alto.engine.get('docs')!.runtime.phase).toBe('idle');
+      expect(needsSetup()).toBe(false);
+
+      google.error = PROJECT_DELETED;
+      await alto.engine.get('docs')!.sync();
+      await vi.waitFor(() => expect(needsSetup()).toBe(true));
+      const [folder] = alto.store.getState().folders;
+      expect(folder!.runtime).toMatchObject({ phase: 'error', message: expect.stringMatching(/one-time setup/) });
+
+      expect(await alto.setGoogleProject('Drive', clientFile('superb-avatar-518407-k2'))).toMatchObject({ ok: true });
+      expect(needsSetup()).toBe(false);
+      await alto.engine.get('docs')!.sync();
+      expect(alto.engine.get('docs')!.runtime.phase).toBe('idle');
+      expect(await storage.loadConfig()).toMatchObject({
+        remotes: [{ googleProject: 'superb-avatar-518407-k2' }],
+        folders: [{ id: 'docs' }],
+      });
+      await alto.stop();
+    });
+
+    it("don't after a refusal that passes, or once the project works again", async () => {
+      const { alto, google, needsSetup } = await running();
+      await alto.start();
+      google.error = SERVICE_DISABLED;
+      await alto.engine.get('docs')!.sync();
+      setTimeout(() => (google.error = null), 70);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(needsSetup()).toBe(false);
+
+      google.error = SERVICE_DISABLED;
+      await alto.engine.get('docs')!.sync();
+      await vi.waitFor(() => expect(needsSetup()).toBe(true));
+      google.error = null;
+      await alto.engine.get('docs')!.sync();
+      await vi.waitFor(() => expect(needsSetup()).toBe(false));
+      await alto.stop();
+    });
+
+    it('need the setup again without any folders too', async () => {
+      const { alto, google, needsSetup } = await running(false);
+      google.error = PROJECT_DELETED;
+      await alto.start();
+      await vi.waitFor(() => expect(needsSetup()).toBe(true));
+      await alto.stop();
+    });
   });
 });

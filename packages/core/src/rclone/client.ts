@@ -1,3 +1,4 @@
+import { googleProjectError } from '../google-project.ts';
 import type {
   RcloneAbout,
   RcloneConfigCreateOptions,
@@ -35,6 +36,8 @@ export class RcloneError extends Error {
 
   /** Whether this is a "not found" type error (missing file or directory). */
   get isNotFound(): boolean {
+    // Google says a deleted project is "not found": that's no word on the file.
+    if (googleProjectError(this.message)) return false;
     return (
       this.status === 404 ||
       /directory not found|object not found|file not found|not found|no such file/i.test(this.message)

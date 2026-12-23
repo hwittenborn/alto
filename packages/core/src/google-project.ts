@@ -56,7 +56,11 @@ export function googleProjectError(text: string): string | null {
   if (/SERVICE_DISABLED|accessNotConfigured|API has not been used in project/i.test(text)) {
     return 'Google Drive isn’t turned on there. Click Open Google Again and download a new file.';
   }
-  if (/USER_PROJECT_DENIED|required permission to use project|serviceUsageConsumer/i.test(text)) {
+  if (
+    /USER_PROJECT_DENIED|CONSUMER_INVALID|CONSUMER_SUSPENDED|required permission to use project|serviceUsageConsumer|Project '[^']*' not found or deleted/i.test(
+      text,
+    )
+  ) {
     return 'That file may be from a different Google account than the one you added to Alto. If you only just downloaded it, wait a few minutes and choose it again.';
   }
   return null;

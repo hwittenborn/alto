@@ -21,6 +21,7 @@ import {
   signsInWithBrowser,
 } from './providers.ts';
 import type { RcloneClient } from './rclone/client.ts';
+import type { RcloneAbout } from './rclone/types.ts';
 import {
   type ActionError,
   type ActionResult,
@@ -129,6 +130,9 @@ export class Alto implements AltoClient {
   private started = false;
   private readonly autoSync: boolean;
   private readonly googleProjectWait: { timeout: number; interval: number };
+  /** Google Drive remotes whose project Google doesn't accept any more, and since when. */
+  private readonly refusedProjects = new Map<string, number>();
+  private readonly checkingProjects = new Set<string>();
 
   constructor(options: AltoOptions) {
     this.rclone = options.rclone;
@@ -208,6 +212,7 @@ export class Alto implements AltoClient {
   }
 
   private notify(): void {
+    this.watchGoogleProjects();
     const remotes: RemoteView[] = this.config.remotes.map((r) => {
       const cfg = this.remoteConfigs.get(r.name) ?? {};
       return {
@@ -219,10 +224,13 @@ export class Alto implements AltoClient {
       };
     });
     const folders: FolderView[] = this.config.folders.map((f) => {
-      const folder = this.engine.get(f.id);
+      const runtime = this.engine.get(f.id)?.runtime;
+      if (runtime?.phase === 'error' && this.refusedProjects.has(f.remote)) {
+        return { ...f, runtime: { ...runtime, message: GOOGLE_PROJECT_MESSAGE } };
+      }
       return {
         ...f,
-        runtime: folder?.runtime ?? {
+        runtime: runtime ?? {
           phase: 'error',
           message: this.needsGoogleProject(f.remote)
             ? GOOGLE_PROJECT_MESSAGE
@@ -269,12 +277,12 @@ export class Alto implements AltoClient {
     if (changed) await this.saveConfig();
   }
 
-  /** Whether a remote is a Google Drive account still waiting for a project of the user's own. */
+  /** Whether a remote is a Google Drive account without a (working) project of the user's own. */
   private needsGoogleProject(name: string): boolean {
     const record = this.config.remotes.find((r) => r.name === name);
     return (
       record?.provider === 'gdrive' &&
-      !record.googleProject &&
+      (!record.googleProject || this.refusedProjects.has(name)) &&
       usesSharedGoogleClient(this.remoteConfigs.get(name) ?? {})
     );
   }
@@ -283,6 +291,62 @@ export class Alto implements AltoClient {
   private applyRemoteHeaders(record: RemoteRecord): void {
     const project = record.provider === 'gdrive' ? record.googleProject : undefined;
     this.rclone.setRemoteHeaders(record.name, project ? { [GOOGLE_PROJECT_HEADER]: project } : null);
+  }
+
+  /**
+   * Notice when Google stops accepting a remote's project (it was deleted, or
+   * Drive was turned off in it) from its folders' errors, and when it accepts
+   * it again. The folders keep being checked, so putting the project right in
+   * Google Cloud is enough too.
+   */
+  private watchGoogleProjects(): void {
+    for (const f of this.config.folders) {
+      const runtime = this.engine.get(f.id)?.runtime;
+      const refusedAt = this.refusedProjects.get(f.remote);
+      if (runtime?.phase === 'error' && googleProjectError(runtime.message ?? '')) {
+        void this.checkGoogleProject(f.remote);
+      } else if (refusedAt !== undefined && runtime?.phase === 'idle' && (runtime.lastCheckedAt ?? 0) > refusedAt) {
+        this.refusedProjects.delete(f.remote);
+      }
+    }
+  }
+
+  /** Ask for the setup again if Google keeps refusing a remote's project. */
+  private async checkGoogleProject(name: string): Promise<void> {
+    const record = this.config.remotes.find((r) => r.name === name);
+    const project = record?.googleProject;
+    if (!record || !project || this.refusedProjects.has(name) || this.checkingProjects.has(name)) return;
+    this.checkingProjects.add(name);
+    try {
+      await this.askGoogle(record);
+    } catch (err) {
+      const refused = googleProjectError(err instanceof Error ? err.message : String(err)) !== null;
+      if (refused && record.googleProject === project && this.config.remotes.includes(record)) {
+        this.refusedProjects.set(name, Date.now());
+        this.notify();
+      }
+    } finally {
+      this.checkingProjects.delete(name);
+    }
+  }
+
+  /**
+   * Make a request that counts against a remote's project. Google turns down
+   * one that was only just made for up to a few minutes, the same way as one
+   * that can't be used: keep asking for a while before believing it.
+   */
+  private async askGoogle(record: RemoteRecord): Promise<RcloneAbout> {
+    const { timeout, interval } = this.googleProjectWait;
+    const deadline = Date.now() + timeout;
+    for (;;) {
+      try {
+        return await this.rclone.about(`${record.name}:`);
+      } catch (err) {
+        const refused = googleProjectError(err instanceof Error ? err.message : String(err)) !== null;
+        if (!refused || Date.now() + interval > deadline || !this.config.remotes.includes(record)) throw err;
+        await delay(interval);
+      }
+    }
   }
 
   private existingRemoteNames(): string[] {
@@ -438,6 +502,7 @@ export class Alto implements AltoClient {
     await this.rclone.deleteRemote(name).catch((err) => this.log('warn', 'config/delete failed', err));
     await this.rclone.clearFsCache().catch(() => {});
     this.rclone.setRemoteHeaders(name, null);
+    this.refusedProjects.delete(name);
     this.engine.forgetRemoteInfo(name);
     this.remoteConfigs.delete(name);
     this.usage.delete(name);
@@ -449,8 +514,10 @@ export class Alto implements AltoClient {
     try {
       const about = await this.rclone.about(`${name}:`);
       this.usage.set(name, { used: about.used, total: about.total, free: about.free });
-    } catch {
+    } catch (err) {
       this.usage.set(name, null);
+      // An account without folders has nothing else to notice this by.
+      if (googleProjectError(err instanceof Error ? err.message : String(err))) void this.checkGoogleProject(name);
     }
     this.scheduleNotify();
   }
@@ -502,24 +569,9 @@ export class Alto implements AltoClient {
       this.engine.forgetRemoteInfo(remote);
     };
     await tryProject(project);
-    const wait = this.googleProjectWait;
-    const deadline = Date.now() + wait.timeout;
-    // Google turns a project that was only just made down the same way for up
-    // to a few minutes: keep asking for a while before believing it.
-    const ask = async () => {
-      for (;;) {
-        try {
-          return await this.rclone.about(`${remote}:`);
-        } catch (err) {
-          const refused = googleProjectError(err instanceof Error ? err.message : String(err)) !== null;
-          if (!refused || Date.now() + wait.interval > deadline || !this.config.remotes.includes(record)) throw err;
-          await delay(wait.interval);
-        }
-      }
-    };
     let about;
     try {
-      about = await ask();
+      about = await this.askGoogle(record);
     } catch (err) {
       await tryProject(previous);
       const detail = err instanceof Error ? err.message : String(err);
@@ -528,11 +580,14 @@ export class Alto implements AltoClient {
     }
 
     record.googleProject = project;
+    this.refusedProjects.delete(remote);
     await this.saveConfig();
     this.usage.set(remote, { used: about.used, total: about.total, free: about.free });
     for (const folder of this.config.folders) {
       if (folder.remote === remote) this.engine.add({ ...folder });
     }
+    // Folders that were there already are waiting for their next check.
+    this.engine.syncAll(remote);
     this.notify();
     return { ok: true, value: { project } };
   }
