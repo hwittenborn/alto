@@ -247,9 +247,6 @@ export default function InstallPage() {
               Linux
             </h2>
             <p>Most computers are x64 (Intel or AMD).</p>
-            <p>
-              ARM64 is in beta: <Link href={`${LINKS.github}/discussions/364`}>let us know how it works</Link>.
-            </p>
           </div>
         </div>
         <ul className="list-none m-0 pt-3 px-7 pb-3.5 max-[720px]:pt-2 max-[720px]:px-4 max-[720px]:pb-2.5">
