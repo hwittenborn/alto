@@ -54,8 +54,11 @@ try {
     if (shot.maxBytes && png.length > shot.maxBytes) {
       throw new Error(`media/${shot.id}.png is ${png.length} bytes, over the ${shot.maxBytes} that ${shot.use} allows`);
     }
+    // Read from the PNG itself: a fractional size comes out a pixel off.
+    const size = `${png.readUInt32BE(16)}×${png.readUInt32BE(20)}`;
+    const expected = `${shot.width * shot.scale}×${shot.height * shot.scale}`;
+    if (size !== expected) throw new Error(`media/${shot.id}.png is ${size}, not ${expected}`);
     await writeFile(path.join(out, 'media', `${shot.id}.png`), png);
-    const size = `${Math.round(shot.width * shot.scale)}×${Math.round(shot.height * shot.scale)}`;
     console.log(`media/${shot.id}.png: ${size}, ${Math.round(png.length / 1024)} kB (${shot.use})`);
   }
 } finally {

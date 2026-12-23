@@ -3,6 +3,8 @@
  * rclone backend configuration.
  */
 
+import type { RcloneConfigOption } from './rclone/types.ts';
+
 export type ProviderId =
   'gdrive' | 'dropbox' | 'onedrive' | 'jottacloud' | 'protondrive' | 'nextcloud' | 'owncloud' | 'webdav';
 
@@ -51,6 +53,14 @@ export interface ProviderDefinition {
   /** Generic GTK icon name used when there is no brand icon. */
   fallbackIcon: string;
   oauth?: ProviderOAuth;
+  /**
+   * The questions rclone's config asks during a browser login, with the
+   * rclone release Alto pins (`RCLONE_VERSION`). Alto answers each one once,
+   * so any other question, or one asked again, ends the login with an error
+   * instead of looping. Questions answered up front by `config_*` parameters
+   * never reach Alto.
+   */
+  configQuestions?: readonly string[];
   /**
    * The heading of the form's Advanced options, when it isn't about a custom
    * OAuth client (which `oauth` providers get by default).
@@ -145,6 +155,7 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     label: 'Google Drive',
     rcloneType: 'drive',
     auth: 'oauth',
+    configQuestions: ['config_is_local', 'config_change_team_drive'],
     fields: oauthClientFields,
     color: 'FFFFFF',
     iconSlug: 'google-drive',
@@ -156,6 +167,7 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     label: 'Dropbox',
     rcloneType: 'dropbox',
     auth: 'oauth',
+    configQuestions: ['config_is_local'],
     fields: oauthClientFields,
     color: '0061FF',
     iconSlug: 'dropbox-light',
@@ -167,6 +179,7 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     label: 'OneDrive',
     rcloneType: 'onedrive',
     auth: 'oauth',
+    configQuestions: ['config_is_local', 'config_type', 'config_driveid', 'config_drive_ok'],
     fields: oauthClientFields,
     color: 'FFFFFF',
     iconSlug: 'microsoft-onedrive',
@@ -210,6 +223,7 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     // Signs in with the browser, unless a personal login token is given (see
     // `signsInWithBrowser`).
     auth: 'oauth',
+    configQuestions: ['config_is_local'],
     fields: [
       {
         id: 'service',
@@ -266,6 +280,22 @@ export type ProviderValues = Partial<Record<ProviderFieldId, string>>;
 export function signsInWithBrowser(id: ProviderId, values: ProviderValues = {}): boolean {
   if (id === 'jottacloud' && (values.loginToken ?? '').trim() !== '') return false;
   return getProvider(id).auth === 'oauth';
+}
+
+/**
+ * Answer one of rclone's config questions during a browser login: with its
+ * default, as rclone would, except for OneDrive's drive. /me/drives can list
+ * hidden system libraries with "b!" IDs that can't be opened, and rclone's
+ * default is the first drive listed, so a personal account's own drive (an ID
+ * without "b!") is picked over them (#315).
+ */
+export function answerConfigQuestion(option: RcloneConfigOption | null | undefined): string {
+  if (!option) return '';
+  if (option.Name === 'config_driveid') {
+    const drive = option.Examples?.find((e) => !e.Value.startsWith('b!'));
+    if (drive) return drive.Value;
+  }
+  return option.Default == null ? '' : String(option.Default);
 }
 
 /** Turn the login form values into an rclone remote configuration. */

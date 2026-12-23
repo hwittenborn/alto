@@ -348,6 +348,16 @@ export class RcloneClient {
     return this.call('config/update', { name, parameters, opt });
   }
 
+  /** Update a remote as an async job (a config step can block on an OAuth flow). */
+  updateRemoteAsync(
+    name: string,
+    parameters: Record<string, unknown>,
+    opt: RcloneConfigCreateOptions = {},
+    options: AsyncCallOptions = {},
+  ): Promise<unknown> {
+    return this.callAsync('config/update', { name, parameters, opt }, options);
+  }
+
   deleteRemote(name: string): Promise<unknown> {
     return this.call('config/delete', { name });
   }
