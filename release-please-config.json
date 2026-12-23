@@ -73,6 +73,21 @@
           "type": "json",
           "path": "package-lock.json",
           "jsonpath": "$.packages['apps/desktop'].version"
+        },
+        {
+          "type": "json",
+          "path": "apps/mobile/package.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "apps/mobile/app.json",
+          "jsonpath": "$.expo.version"
+        },
+        {
+          "type": "json",
+          "path": "package-lock.json",
+          "jsonpath": "$.packages['apps/mobile'].version"
         }
       ]
     }

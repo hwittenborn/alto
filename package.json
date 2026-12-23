@@ -12,12 +12,13 @@
     "make:rpm": "npm run make -- --targets rpm",
     "make:appimage": "npm run make -- --targets AppImage",
     "make:snap": "npm run package && snapcraft pack",
-    "lint": "eslint --ext .ts,.tsx apps/desktop/src packages",
-    "typecheck": "tsc --noEmit && npm run typecheck --workspace @alto/desktop",
+    "lint": "eslint --ext .ts,.tsx apps/desktop/src apps/mobile/src packages",
+    "typecheck": "tsc --noEmit && npm run typecheck --workspace @alto/desktop && npm run typecheck --workspace @alto/mobile",
     "test": "vitest run",
     "icons": "npm run icons --workspace @alto/desktop --",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "mobile": "npm run start --workspace @alto/mobile --"
   },
   "keywords": [],
   "author": {
@@ -43,5 +44,12 @@
   "allowScripts": {
     "electron": true,
     "esbuild": true
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native-gesture-handler": "~3.3.0",
+    "react-native-reanimated": "4.7.1",
+    "react-native-worklets": "0.13.3"
   }
 }

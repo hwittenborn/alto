@@ -40,6 +40,7 @@ Alto is split into packages so the sync engine can be reused outside Electron (i
 | `packages/node`  | `@alto/node`: Node adapters for the rclone daemon, the local file system (chokidar) and SQLite storage |
 | `packages/react` | `@alto/react`: renderer-independent React hooks over the Alto state                                    |
 | `apps/desktop`   | The Electron app: the main process (tray, notifications, autostart, sign-in page) and the gtk-js UI    |
+| `apps/mobile` | The Android app (Expo), with sample data for now: `npm run mobile` previews it in Expo Go |
 | `apps/website`   | The website, with the app running live in the page, and the pictures of Alto made from it              |
 
 ## How it works

@@ -133,16 +133,17 @@ export function overallStatus(folders: FolderView[]): OverallStatus {
   return status('done', 'All files are synced.');
 }
 
-/** "just now", "2 minutes ago". */
+/** "just now", "2 minutes ago". By hand, as Hermes (React Native) may not have `Intl.RelativeTimeFormat`. */
 export function timeAgo(timestamp: number, now = Date.now()): string {
+  const ago = (count: number, unit: string) => `${count} ${unit}${count === 1 ? '' : 's'} ago`;
   const seconds = Math.round((now - timestamp) / 1000);
-  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-  if (seconds < 45) return rtf.format(0, 'second').replace(/^now$/, 'just now');
+  if (seconds < 45) return 'just now';
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return rtf.format(-minutes, 'minute');
+  if (minutes < 60) return ago(minutes, 'minute');
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return rtf.format(-hours, 'hour');
-  return rtf.format(-Math.round(hours / 24), 'day');
+  if (hours < 24) return ago(hours, 'hour');
+  const days = Math.round(hours / 24);
+  return days === 1 ? 'yesterday' : ago(days, 'day');
 }
 
 /** "Last checked 2 minutes ago". */
@@ -172,11 +173,12 @@ export function folderTitle(folder: FolderView, homeDir: string): { local: strin
   return { local: formatLocalPath(folder.localPath, homeDir), remote: formatRemotePath(folder.remotePath) };
 }
 
-/** Title + subtitle for an issue row. */
+/** Title + subtitle for an issue row. `device` is what Alto runs on: "computer" or "phone". */
 export function describeIssue(
   issue: SyncIssue,
   folder: FolderView,
   homeDir: string,
+  device = 'computer',
 ): {
   title: string;
   subtitle: string;
@@ -191,10 +193,10 @@ export function describeIssue(
         title:
           issue.side === 'local'
             ? `${issue.count} files were deleted on the server`
-            : `${issue.count} files were deleted on this computer`,
+            : `${issue.count} files were deleted on this ${device}`,
         subtitle:
           issue.side === 'local'
-            ? 'Confirm before they are also deleted on this computer.'
+            ? `Confirm before they are also deleted on this ${device}.`
             : 'Confirm before they are also deleted on the server.',
       };
   }

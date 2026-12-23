@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Alto",
+    "slug": "alto",
+    "scheme": "alto",
+    "version": "0.13.0",
+    "platforms": ["android"],
+    "userInterfaceStyle": "automatic",
+    "android": { "package": "com.hunterwittenborn.Alto" },
+    "plugins": ["expo-router", "expo-status-bar"]
+  }
+}
