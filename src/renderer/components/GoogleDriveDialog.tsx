@@ -71,7 +71,7 @@ function ProjectPage({
               <GtkLabel
                 wrap
                 justify="center"
-                label="Google Drive can slow down when lots of people use Alto. This keeps Alto fast for you, for free."
+                label="Google Drive can slow down when lots of people use Alto. This step keeps Alto fast for you."
               />
               <GtkMenuButton
                 iconName="HelpAbout"
