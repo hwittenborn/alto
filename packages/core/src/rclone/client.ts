@@ -160,7 +160,14 @@ export class RcloneClient {
       });
     } catch (err) {
       if (options.signal?.aborted) throw err;
-      const message = err instanceof Error ? err.message : String(err);
+      const baseMsg = err instanceof Error ? err.message : String(err);
+      const cause =
+        err instanceof Error && err.cause
+          ? err.cause instanceof Error
+            ? err.cause.message
+            : String(err.cause)
+          : '';
+      const message = cause && !baseMsg.includes(cause) ? `${baseMsg} (${cause})` : baseMsg;
       throw new RcloneError(method, `Unable to reach rclone: ${message}`, 0, params);
     }
 
@@ -206,8 +213,8 @@ export class RcloneClient {
     options.signal?.addEventListener('abort', onAbort, { once: true });
 
     try {
-      for (;;) {
-        const status = await this.call<RcloneJobStatus>('job/status', { jobid });
+      for (let poll = 0; ; poll++) {
+        const status = await this.call<RcloneJobStatus>('job/status', { jobid }, { signal: options.signal });
         options.onPoll?.(status);
         if (status.finished) {
           if (!status.success) {
@@ -215,7 +222,15 @@ export class RcloneClient {
           }
           return status.output as T;
         }
-        await delay(this.jobPollInterval, options.signal);
+        const wait =
+          poll < 4
+            ? Math.min(25, this.jobPollInterval)
+            : poll < 10
+              ? Math.min(75, this.jobPollInterval)
+              : poll < 120
+                ? Math.min(150, this.jobPollInterval)
+                : Math.min(500, Math.max(this.jobPollInterval, 500));
+        await delay(wait, options.signal);
       }
     } finally {
       options.signal?.removeEventListener('abort', onAbort);
@@ -348,7 +363,9 @@ export class RcloneClient {
     opt: RcloneListOptions = {},
     options: CallOptions = {},
   ): Promise<RcloneListItem[]> {
-    const res = await this.call<{ list: RcloneListItem[] }>('operations/list', { fs, remote, opt }, options);
+    const res = opt.recurse
+      ? await this.callAsync<{ list: RcloneListItem[] }>('operations/list', { fs, remote, opt }, options)
+      : await this.call<{ list: RcloneListItem[] }>('operations/list', { fs, remote, opt }, options);
     return res.list ?? [];
   }
 
@@ -381,7 +398,7 @@ export class RcloneClient {
 
   /** Remove a directory and all of its contents. */
   purge(fs: string, remote: string, options: CallOptions = {}): Promise<unknown> {
-    return this.call('operations/purge', { fs, remote }, options);
+    return this.callAsync('operations/purge', { fs, remote }, options);
   }
 
   deleteFile(fs: string, remote: string, options: CallOptions = {}): Promise<unknown> {
@@ -399,11 +416,7 @@ export class RcloneClient {
     dstRemote: string,
     options: CallOptions & { group?: string } = {},
   ): Promise<unknown> {
-    return this.call(
-      'operations/copyfile',
-      { srcFs, srcRemote, dstFs, dstRemote, ...(options.group ? { _group: options.group } : {}) },
-      { signal: options.signal },
-    );
+    return this.callAsync('operations/copyfile', { srcFs, srcRemote, dstFs, dstRemote }, options);
   }
 
   /** Move (rename) one file, possibly across remotes. */
@@ -414,11 +427,7 @@ export class RcloneClient {
     dstRemote: string,
     options: CallOptions & { group?: string } = {},
   ): Promise<unknown> {
-    return this.call(
-      'operations/movefile',
-      { srcFs, srcRemote, dstFs, dstRemote, ...(options.group ? { _group: options.group } : {}) },
-      { signal: options.signal },
-    );
+    return this.callAsync('operations/movefile', { srcFs, srcRemote, dstFs, dstRemote }, options);
   }
 
   /**
@@ -431,10 +440,10 @@ export class RcloneClient {
     hashType: string,
     options: CallOptions & { download?: boolean } = {},
   ): Promise<string> {
-    const res = await this.call<{ hash: string }>(
+    const res = await this.callAsync<{ hash: string }>(
       'operations/hashsumfile',
       { fs, remote, hashType, ...(options.download ? { download: true } : {}) },
-      { signal: options.signal },
+      options,
     );
     return res.hash;
   }

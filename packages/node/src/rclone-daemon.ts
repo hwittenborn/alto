@@ -1,7 +1,8 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { createWriteStream, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createWriteStream, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { setPriority } from 'node:os';
 import { dirname } from 'node:path';
 import { RcloneClient } from '@alto/core';
 
@@ -14,6 +15,10 @@ export interface RcloneDaemonOptions {
   cacheDir?: string;
   /** File to append rclone's log output to. */
   logFile?: string;
+  /** rclone log level. Default: `NOTICE`. */
+  logLevel?: 'DEBUG' | 'INFO' | 'NOTICE' | 'ERROR';
+  /** Stream rclone logs directly to stderr instead of (or in addition to) logFile. */
+  logToStderr?: boolean;
   /** Extra command line flags. */
   extraArgs?: string[];
   /** Extra environment variables for the rclone process. */
@@ -114,7 +119,17 @@ export class RcloneDaemon {
       // Finished async jobs (e.g. OAuth logins) must stay queryable for a while.
       '--rc-job-expire-duration=10m',
       '--use-json-log',
-      '--log-level=NOTICE',
+      `--log-level=${options.logLevel ?? 'NOTICE'}`,
+      '--transfers=16',
+      '--checkers=8',
+      '--multi-thread-streams=0',
+      '--use-mmap',
+      '--fast-list',
+      '--buffer-size=8M',
+      '--drive-chunk-size=8M',
+      '--drive-pacer-min-sleep=100ms',
+      '--drive-pacer-burst=25',
+      '--onedrive-chunk-size=20M',
       ...(options.cacheDir ? [`--cache-dir=${options.cacheDir}`] : []),
       ...(options.extraArgs ?? []),
     ];
@@ -123,6 +138,13 @@ export class RcloneDaemon {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, ...options.env, RCLONE_PASSWORD_COMMAND: '' },
     });
+    if (child.pid) {
+      try {
+        setPriority(child.pid, 10);
+      } catch {
+        // Ignore if OS denies priority adjustment.
+      }
+    }
 
     const { pidFile } = options;
     if (pidFile && child.pid) {
@@ -137,11 +159,23 @@ export class RcloneDaemon {
     };
     child.stdout?.on('data', collect);
     child.stderr?.on('data', collect);
+    if (options.logToStderr) {
+      child.stdout?.pipe(process.stderr, { end: false });
+      child.stderr?.pipe(process.stderr, { end: false });
+    }
     if (options.logFile) {
       mkdirSync(dirname(options.logFile), { recursive: true });
+      try {
+        if (statSync(options.logFile).size > 10 * 1024 * 1024) {
+          renameSync(options.logFile, `${options.logFile}.1`);
+        }
+      } catch {
+        // Log file doesn't exist yet or cannot be rotated.
+      }
       const log = createWriteStream(options.logFile, { flags: 'a' });
       child.stdout?.pipe(log);
       child.stderr?.pipe(log);
+      child.once('exit', () => log.end());
     }
 
     const client = new RcloneClient({ url, user, pass });
