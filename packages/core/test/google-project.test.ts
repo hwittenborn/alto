@@ -97,6 +97,13 @@ describe('Google Cloud project files', () => {
     expect(usesSharedGoogleClient({ type: 'drive' })).toBe(true);
     expect(usesSharedGoogleClient({ type: 'drive', client_id: 'mine.apps.googleusercontent.com' })).toBe(false);
   });
+
+  it("doesn't need one for a service account or the environment's credentials", () => {
+    expect(usesSharedGoogleClient({ type: 'drive', service_account_file: '/home/me/key.json' })).toBe(false);
+    expect(usesSharedGoogleClient({ type: 'drive', service_account_credentials: '{}' })).toBe(false);
+    expect(usesSharedGoogleClient({ type: 'drive', env_auth: 'true' })).toBe(false);
+    expect(usesSharedGoogleClient({ type: 'drive', env_auth: 'false', service_account_file: '' })).toBe(true);
+  });
 });
 
 describe('RcloneClient remote headers', () => {

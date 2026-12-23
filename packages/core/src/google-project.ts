@@ -41,9 +41,12 @@ export function parseGoogleClientFile(text: string): string | null {
 /**
  * Whether a Google Drive remote signs in with Alto's OAuth client (or
  * rclone's, when it names none), and so needs a project of the user's own.
- * A custom client's requests already count against its own project.
+ * A custom client's requests already count against its own project, and so do
+ * those of a service account (or of the environment's credentials), which
+ * rclone uses instead of a client.
  */
 export function usesSharedGoogleClient(cfg: Record<string, string>): boolean {
+  if (cfg.service_account_file || cfg.service_account_credentials || cfg.env_auth === 'true') return false;
   const clientId = (cfg.client_id ?? '').trim();
   return clientId === '' || clientId === getProvider('gdrive').oauth!.clientId;
 }
