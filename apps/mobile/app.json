@@ -6,7 +6,44 @@
     "version": "0.13.0",
     "platforms": ["android"],
     "userInterfaceStyle": "automatic",
-    "android": { "package": "com.hunterwittenborn.Alto" },
-    "plugins": ["expo-router", "expo-status-bar"]
+    "android": {
+      "package": "com.hunterwittenborn.Alto",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon/foreground.png",
+        "monochromeImage": "./assets/icon/monochrome.png",
+        "backgroundColor": "#cfe2f9"
+      },
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.VIBRATE"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      [
+        "expo-sqlite",
+        {
+          "enableFTS": false
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "useLegacyPackaging": true,
+            "buildArchs": ["arm64-v8a"],
+            "minSdkVersion": 30,
+            "packagingOptions": { "doNotStrip": ["**/librclone.so"] },
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true
+          }
+        }
+      ]
+    ],
+    "icon": "./assets/icon/icon.png"
   }
 }

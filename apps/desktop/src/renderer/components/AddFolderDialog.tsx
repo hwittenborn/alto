@@ -1,5 +1,5 @@
-import { type ActionError, baseName, joinPath, normalizeRemotePath, parentPath } from '@alto/core';
-import { useAlto } from '@alto/react';
+import { baseName, joinPath, normalizeRemotePath, parentPath, validateFolderName } from '@alto/core';
+import { useAction, useAlto, useLoaded } from '@alto/react';
 import {
   AdwActionRow,
   AdwAlertDialog,
@@ -17,7 +17,7 @@ import {
   GtkStackPage,
   GtkWindowTitle,
 } from '@gtk-js/adwaita';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { host, useToast } from '../ui';
 import { ErrorDialog } from './ErrorDialog';
 
@@ -43,76 +43,48 @@ export function AddFolderDialog({
   const toast = useToast();
   const [localPath, setLocalPath] = useState('');
   const [remoteText, setRemoteText] = useState('/');
-  const [listing, setListing] = useState<{ dir: string; names: string[] } | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<ActionError | null>(null);
   // The name for a new remote folder, while asking for one.
   const [newFolder, setNewFolder] = useState<string | null>(null);
-  const requestRef = useRef(0);
 
   const { dir, partial } = splitRemoteInput(remoteText);
+  // The subfolders of the folder being typed, to suggest as completions.
+  const [names] = useLoaded(
+    useCallback(async () => (visible ? alto.listFolders(remote, dir) : null), [alto, remote, visible, dir]),
+  );
+  const suggestions = (names ?? [])
+    .filter((n) => n.toLowerCase().startsWith(partial.toLowerCase()) && n !== partial)
+    .slice(0, 8);
 
-  // Fetch the subfolders of the folder being typed, to suggest as completions.
-  useEffect(() => {
-    if (!visible) return;
-    if (listing?.dir === dir) return;
-    const id = ++requestRef.current;
-    setLoading(true);
-    void alto.listRemoteFolders(remote, dir).then((names) => {
-      if (id !== requestRef.current) return;
-      setListing({ dir, names });
-      setLoading(false);
-    });
-  }, [alto, remote, dir, visible, listing?.dir]);
+  // A remote folder that doesn't exist yet is created.
+  const adding = useAction(
+    () => alto.addFolder({ remote, localPath, remotePath: remoteText }),
+    ({ id }) => {
+      toast(`Syncing '${baseName(localPath.trim())}'`);
+      onAdded(id);
+    },
+  );
+  const { busy } = adding;
+  const submit = async () => localPath.trim() !== '' && adding.run();
 
-  const suggestions = useMemo(() => {
-    if (!listing || listing.dir !== dir) return [];
-    const lower = partial.toLowerCase();
-    return listing.names.filter((n) => n.toLowerCase().startsWith(lower) && n !== partial).slice(0, 8);
-  }, [listing, dir, partial]);
-
+  // The fields reset once the dialog has animated out, so it doesn't change size while closing.
   const reset = () => {
     setLocalPath('');
     setRemoteText('/');
-    setListing(null);
-    setBusy(false);
-  };
-
-  // The fields reset once the dialog has animated out (onHidden), so it
-  // doesn't change size while closing.
-  const close = () => onClosed();
-
-  // A remote folder that doesn't exist yet is created.
-  const submit = async () => {
-    if (localPath.trim() === '' || busy) return;
-    setBusy(true);
-    const result = await alto.addFolder({ remote, localPath, remotePath: remoteText });
-    setBusy(false);
-    if (result.ok) {
-      toast(`Syncing '${baseName(localPath.trim())}'`);
-      onAdded(result.value.id);
-      return;
-    }
-    setFailure(result.error);
   };
 
   // New folders go in the one being browsed, like GTK's file chooser's.
   const newFolderName = newFolder?.trim() ?? '';
-  const newFolderError = newFolderName.includes('/')
-    ? "Folder names can't contain “/”."
-    : listing?.dir === dir && listing.names.includes(newFolderName)
-      ? 'A folder with that name already exists.'
-      : null;
-  const createFolder = async () => {
+  const newFolderError = validateFolderName(newFolderName, names ?? []);
+  const creating = useAction(
+    () => alto.createFolder(remote, joinPath(dir, newFolderName)),
+    ({ path }) => {
+      setRemoteText(`/${path}/`);
+    },
+  );
+  const createFolder = () => {
     if (newFolderName === '' || newFolderError) return;
-    const result = await alto.createRemoteFolder(remote, joinPath(dir, newFolderName));
-    if (!result.ok) {
-      setFailure(result.error);
-      return;
-    }
-    setListing(null);
-    setRemoteText(`/${result.value.path}/`);
+    setNewFolder(null);
+    void creating.run();
   };
   const canSubmit = localPath.trim() !== '' && remoteText.trim() !== '' && !busy;
 
@@ -124,7 +96,7 @@ export function AddFolderDialog({
         title="Add Folder"
         contentWidth={460}
         followsContentSize
-        onClosed={close}
+        onClosed={onClosed}
         onHidden={reset}
       >
         <AdwToolbarView
@@ -133,7 +105,7 @@ export function AddFolderDialog({
               showStartTitleButtons={false}
               showEndTitleButtons={false}
               titleWidget={<GtkWindowTitle title="Add Folder" subtitle={remote} />}
-              start={<GtkButton label="Cancel" onClicked={close} />}
+              start={<GtkButton label="Cancel" onClicked={onClosed} />}
               end={
                 <GtkButton
                   className="suggested-action text-button"
@@ -185,7 +157,7 @@ export function AddFolderDialog({
                 description={`The folder on ${remote} to keep it in sync with.`}
                 headerSuffix={
                   <GtkBox spacing={6}>
-                    {loading && <GtkSpinner spinning valign="center" />}
+                    {names === null && <GtkSpinner spinning valign="center" />}
                     <GtkButton
                       iconName="FolderNew"
                       className="flat"
@@ -233,11 +205,7 @@ export function AddFolderDialog({
                 className={newFolderError ? 'error' : undefined}
                 data-field="new-folder-name"
                 onChanged={setNewFolder}
-                onEntryActivated={() => {
-                  if (newFolderName === '' || newFolderError) return;
-                  setNewFolder(null);
-                  void createFolder();
-                }}
+                onEntryActivated={createFolder}
               />
             </AdwPreferencesGroup>
             {newFolderError && <GtkLabel className="caption error" wrap xalign={0} label={newFolderError} />}
@@ -255,11 +223,12 @@ export function AddFolderDialog({
         defaultResponse="create"
         closeResponse="cancel"
         onResponse={(id) => {
-          setNewFolder(null);
-          if (id === 'create') void createFolder();
+          if (id === 'create') createFolder();
+          else setNewFolder(null);
         }}
       />
-      <ErrorDialog error={failure} onClose={() => setFailure(null)} />
+      <ErrorDialog error={adding.failure} onClose={adding.clearFailure} />
+      <ErrorDialog error={creating.failure} onClose={creating.clearFailure} />
     </>
   );
 }

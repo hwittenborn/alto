@@ -21,7 +21,12 @@ function plan(
   local: Record<string, ItemState>,
   remote: Record<string, ItemState>,
   baseline: Record<string, BaselineEntry> = {},
-  extra: { exclusions?: string[]; tolerance?: number | null; caseInsensitive?: boolean } = {},
+  extra: {
+    exclusions?: string[];
+    tolerance?: number | null;
+    caseInsensitive?: boolean;
+    localCaseInsensitive?: boolean;
+  } = {},
 ): PlanAction[] {
   return planSync({
     local: new Map(Object.entries(local)) as Listing,
@@ -30,6 +35,7 @@ function plan(
     exclusions: extra.exclusions ? new Exclusions(extra.exclusions) : undefined,
     mtimeTolerance: extra.tolerance === undefined ? 1000 : extra.tolerance,
     remoteCaseInsensitive: extra.caseInsensitive,
+    localCaseInsensitive: extra.localCaseInsensitive,
   }).actions;
 }
 
@@ -204,6 +210,16 @@ describe('planSync', () => {
     const actions = kinds(plan({ 'A.txt': L, 'a.txt': L }, {}, {}, { caseInsensitive: true }));
     expect(actions.filter((a) => a.startsWith('error'))).toHaveLength(2);
     expect(actions.some((a) => a.startsWith('copy'))).toBe(false);
+  });
+
+  it('leaves names alone that a case-insensitive device takes for one file', () => {
+    const both = kinds(plan({}, { 'A.txt': R, 'a.txt': R }, {}, { localCaseInsensitive: true }));
+    expect(both).toEqual(['error:A.txt', 'error:a.txt']);
+    // Renamed on the server: deleting the old name would delete the new one too.
+    const renamed = plan({ 'a.txt': L }, { 'A.txt': R }, { 'a.txt': base(L, R) }, { localCaseInsensitive: true });
+    expect(kinds(renamed).sort()).toEqual(['error:A.txt', 'error:a.txt']);
+    const folder = plan({ d: dir(), 'd/x': L }, { D: dir(), 'D/x': R }, {}, { localCaseInsensitive: true });
+    expect(kinds(folder).every((a) => a.startsWith('error'))).toBe(true);
   });
 
   it('propagates a file replaced by a folder on one side', () => {

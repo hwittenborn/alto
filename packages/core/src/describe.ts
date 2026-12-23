@@ -4,10 +4,10 @@
  */
 
 import { baseName, formatLocalPath, formatRemotePath } from './paths.ts';
-import type { FolderView, OverallStatus } from './state.ts';
+import type { FolderView, OverallStatus, RemoteView } from './state.ts';
 import type { FolderProgress, TransferOp } from './sync/folder.ts';
 import type { SyncIssue } from './sync/issues.ts';
-import type { ConflictReason } from './sync/types.ts';
+import type { ConflictReason, ItemState } from './sync/types.ts';
 
 export type StatusIcon = 'awaiting' | 'syncing' | 'synced' | 'warning' | 'offline' | 'error' | 'paused';
 
@@ -89,6 +89,20 @@ export function progressFraction(progress: FolderProgress): number {
   );
 }
 
+/** What a folder is transferring, or null. */
+export function activeProgress({ runtime: { phase, progress } }: FolderView): FolderProgress | null {
+  return phase === 'syncing' && progress && progress.total > 0 ? progress : null;
+}
+
+export function isBusy({ runtime: { phase } }: FolderView): boolean {
+  return phase === 'checking' || phase === 'syncing';
+}
+
+/** How many things in these folders need the user, paused folders included. */
+export function countProblems(folders: FolderView[]): number {
+  return folders.reduce((n, { runtime }) => n + runtime.issues.length + (runtime.phase === 'error' ? 1 : 0), 0);
+}
+
 /** A folder's name: its local folder's. */
 function folderName(folder: FolderView): string {
   return baseName(folder.localPath) || folder.localPath;
@@ -120,11 +134,11 @@ export function overallStatus(folders: FolderView[]): OverallStatus {
   });
 
   if (folders.length === 0) return status('done', 'No folders are being synced.');
-  const busy = folders.filter((f) => f.runtime.phase === 'checking' || f.runtime.phase === 'syncing');
+  const busy = folders.filter(isBusy);
   if (busy.length === 1) return status('syncing', `Syncing '${folderName(busy[0]!)}'…`);
   if (busy.length > 1) return status('syncing', `Syncing ${busy.length} folders…`);
   if (active.length === 0) return status('paused', 'Syncing is paused.');
-  const problems = issues + folders.filter((f) => f.runtime.phase === 'error').length;
+  const problems = countProblems(folders);
   if (problems > 0) return status('warning', attentionText(problems), problems);
   const offline = [...new Set(active.filter((f) => f.runtime.phase === 'offline').map((f) => f.remote))];
   if (offline.length === 1) return status('offline', `Unable to connect to '${offline[0]}'.`);
@@ -200,6 +214,41 @@ export function describeIssue(
             : 'Confirm before they are also deleted on the server.',
       };
   }
+}
+
+/** What the dialog for an issue asks. */
+export function issueQuestion(issue: SyncIssue, device = 'computer'): { title: string; body: string } {
+  switch (issue.kind) {
+    case 'conflict':
+      return { title: 'Choose which version to keep', body: conflictText(issue.reason, baseName(issue.path)) };
+    case 'error':
+      return {
+        title: 'Dismiss error?',
+        body: `${issue.message}\n\nIt's shown again if it happens on the next sync.`,
+      };
+    case 'mass-deletion': {
+      const { side, count, total } = issue;
+      const [here, there] = side === 'local' ? [`this ${device}`, 'the server'] : ['the server', `this ${device}`];
+      return {
+        title: `Delete ${count} files on ${here}?`,
+        body: `${count} of ${total} synced files were deleted on ${there}. Delete them on ${here} as well, or restore them on ${there}?`,
+      };
+    }
+  }
+}
+
+/** One side of a conflict: "1.2 MB, modified Mar 4, 2026, 3:15 PM". */
+export function describeItem(item: ItemState | null): string {
+  if (!item) return 'Missing';
+  if (item.isDir) return 'Folder';
+  const when = new Date(item.mtime).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return `${formatBytes(item.size)}, modified ${when}`;
+}
+
+/** "9.4 GB of 15.0 GB used", as far as the server says. */
+export function usageText({ usage }: RemoteView): string | undefined {
+  if (usage?.used === undefined) return undefined;
+  return `${formatBytes(usage.used)}${usage.total ? ` of ${formatBytes(usage.total)}` : ''} used`;
 }
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];

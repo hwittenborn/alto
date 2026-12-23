@@ -1,11 +1,14 @@
 import { AltoProvider } from '@alto/react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { createPreviewAlto } from '../preview-alto';
+import { alto } from '../alto';
+import { useUpdateCheck } from '../updates';
 
-const alto = createPreviewAlto();
+/** Opened from a notification, a page still has the home screen to go back to. */
+export const unstable_settings = { anchor: 'index' };
 
 export default function RootLayout() {
+  useUpdateCheck();
   return (
     <AltoProvider client={alto}>
       <StatusBar style="auto" />

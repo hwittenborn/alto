@@ -31,6 +31,7 @@ describe('AttentionTracker', () => {
     expect(notices).toEqual([
       {
         folderId: 'docs',
+        kind: 'conflicts',
         title: 'Sync conflict in ~/Documents',
         body: "'a.txt' was changed both here and on the server.",
       },
@@ -49,6 +50,7 @@ describe('AttentionTracker', () => {
     expect(notices).toEqual([
       {
         folderId: 'docs',
+        kind: 'conflicts',
         title: 'Sync conflicts in ~/Documents',
         body:
           '2 files were changed both here and on the server.\n' +

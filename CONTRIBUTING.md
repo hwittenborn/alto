@@ -32,16 +32,36 @@ These environment variables are handy while developing:
 
 ## Project layout
 
-Alto is split into packages so the sync engine can be reused outside Electron (in a React Native app, for example):
+Alto is split into packages so the desktop and Android apps share the sync engine:
 
 | Path             | Contents                                                                                               |
 | ---------------- | ------------------------------------------------------------------------------------------------------ |
 | `packages/core`  | `@alto/core`: platform-independent rclone rc client, providers, sync planner and engine, state, RPC    |
-| `packages/node`  | `@alto/node`: Node adapters for the rclone daemon, the local file system (chokidar) and SQLite storage |
+| `packages/node`  | `@alto/node`: Node adapters for the rclone daemon, the local file system (chokidar) and `node:sqlite`  |
+| `packages/sqlite` | `@alto/sqlite`: the database, over whichever SQLite the platform has |
 | `packages/react` | `@alto/react`: renderer-independent React hooks over the Alto state                                    |
 | `apps/desktop`   | The Electron app: the main process (tray, notifications, autostart, sign-in page) and the gtk-js UI    |
-| `apps/mobile` | The Android app (Expo), with sample data for now: `npm run mobile` previews it in Expo Go |
+| `apps/mobile` | The Android app (Expo), and its Android module in `modules/alto-android` |
 | `apps/website`   | The website, with the app running live in the page, and the pictures of Alto made from it              |
+
+## The Android app
+
+`npm run mobile` runs a development build on a connected phone, and reloads it as you edit. It can't run in Expo Go,
+which doesn't have rclone.
+
+`npm run make:apk` builds the app into `apps/mobile/dist`. Both need a JDK 17 (`JAVA_HOME`) and the Android SDK
+(`ANDROID_HOME`) with the platform, build tools, NDK and CMake it asks for. The build adds rclone's own Android build,
+whose checksums are pinned in `apps/mobile/modules/alto-android/fetch-rclone.mjs`.
+
+It's signed with the development key, unless `ALTO_KEYSTORE`, `ALTO_KEYSTORE_PASSWORD` and `ALTO_KEY_ALIAS` say
+otherwise. Android only updates an app to one signed with the same key, so CI signs its builds of `main` with Alto's own.
+`ALTO_SELF_UPDATE=1` adds the updater, which installs new versions from Alto's GitHub releases (`src/updates.ts`,
+`Updater.kt`). Leave it out of builds for app stores.
+
+While there are folders to sync, a foreground service keeps Alto alive. The engine only runs when there may be
+something to do: a file changed, the phone was unlocked, the connection or charger changed, or 15 minutes went by.
+Android can sleep in between (`Work.kt`). Syncing stops entirely while Alto has no access to files, since folders
+would look empty then.
 
 ## How it works
 

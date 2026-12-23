@@ -1,15 +1,5 @@
-import {
-  type ActionError,
-  getProvider,
-  type ProviderDefinition,
-  type ProviderFieldId,
-  type ProviderId,
-  type ProviderValues,
-  PROVIDERS,
-  signsInWithBrowser,
-  validateLoginForm,
-} from '@alto/core';
-import { useAlto, useAltoState } from '@alto/react';
+import { type ProviderField, type ProviderId, PROVIDERS } from '@alto/core';
+import { useLoginForm } from '@alto/react';
 import {
   AdwActionRow,
   AdwClamp,
@@ -35,18 +25,10 @@ import {
   GtkSpinner,
   GtkWindowTitle,
 } from '@gtk-js/adwaita';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ProviderAvatar } from '../providers';
 import { host } from '../ui';
 import { ErrorDialog } from './ErrorDialog';
-
-function uniqueName(base: string, existing: string[]): string {
-  if (!existing.includes(base)) return base;
-  for (let i = 2; ; i++) {
-    const candidate = `${base} ${i}`;
-    if (!existing.includes(candidate)) return candidate;
-  }
-}
 
 /** The providers to pick from. Bare, without its title and description, under the login page's welcome. */
 function ProviderPicker({ bare, onPick }: { bare?: boolean; onPick(id: ProviderId): void }) {
@@ -85,13 +67,12 @@ function GoogleSignIn() {
 }
 
 function fieldRow(
-  field: ProviderDefinition['fields'][number],
-  values: ProviderValues,
-  setValue: (id: ProviderFieldId, value: string) => void,
+  field: ProviderField,
+  value: string,
+  onChanged: (value: string) => void,
   error: string | undefined,
   onSubmit: () => void,
 ) {
-  const value = values[field.id] ?? '';
   const common = {
     title: field.label,
     className: error ? 'error' : undefined,
@@ -112,7 +93,7 @@ function fieldRow(
           )}
           onSelected={(i) => {
             const option = options[i];
-            if (option) setValue(field.id, option.value);
+            if (option) onChanged(option.value);
           }}
         />
       );
@@ -123,7 +104,7 @@ function fieldRow(
           key={field.id}
           {...common}
           text={value}
-          onChanged={(t) => setValue(field.id, t)}
+          onChanged={onChanged}
           onEntryActivated={onSubmit}
         />
       );
@@ -134,7 +115,7 @@ function fieldRow(
           {...common}
           text={value}
           inputPurpose={field.kind === 'url' ? 'url' : field.kind === 'totp' ? 'digits' : 'free-form'}
-          onChanged={(t) => setValue(field.id, t)}
+          onChanged={onChanged}
           onEntryActivated={onSubmit}
         />
       );
@@ -147,108 +128,34 @@ interface WelcomeProps {
 }
 
 /** Signing in to an account: a provider, its form, and the browser for OAuth providers. */
-function LoginFlow({
-  welcome,
-  onLoggedIn,
-  onFailed,
-}: {
-  welcome?: WelcomeProps;
-  onLoggedIn(name: string): void;
-  onFailed(error: ActionError): void;
-}) {
-  const alto = useAlto();
-  const remoteNames = useAltoState((s) => s.remotes.map((r) => r.name));
-  const logins = useAltoState((s) => s.logins);
+function LoginFlow({ welcome, onLoggedIn }: { welcome?: WelcomeProps; onLoggedIn(name: string): void }) {
+  const form = useLoginForm('dropbox', onLoggedIn);
+  const { provider, name, values, browser, signInTo, login, busy, nameError, advancedHelp } = form;
   const [stack, setStack] = useState<string[]>(['providers']);
-  const [providerId, setProviderId] = useState<ProviderId>('dropbox');
-  const [name, setName] = useState('');
-  const [values, setValues] = useState<ProviderValues>({});
-  const [busy, setBusy] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
-  // The accounts there were when the form opened: the one it adds mustn't count against its own name.
-  const [takenNames, setTakenNames] = useState<string[]>([]);
-
-  const provider = getProvider(providerId);
-  const browser = signsInWithBrowser(providerId, values);
-  // Partners of Jottacloud sign in on their own page, under their own name.
-  const signInTo =
-    provider.fields.find((f) => f.id === 'service')?.options?.find((o) => o.value === values.service)?.label ??
-    provider.label;
-  const google = providerId === 'gdrive';
-  const validation = useMemo(
-    () => validateLoginForm(providerId, name.trim(), values, takenNames),
-    [providerId, name, values, takenNames],
-  );
-  const login = logins.find((l) => l.name === name.trim());
-
-  // A browser login still going when the flow goes away (its dialog closed) is cancelled.
-  const pending = useRef<string | null>(null);
-  pending.current = login && ['starting', 'waiting', 'verifying'].includes(login.status) ? login.name : null;
-  useEffect(
-    () => () => {
-      if (pending.current) void alto.cancelLogin(pending.current);
-    },
-    [alto],
-  );
+  const google = provider.id === 'gdrive';
 
   const pick = (id: ProviderId) => {
-    const def = getProvider(id);
-    setProviderId(id);
-    setTakenNames(remoteNames);
-    setName(uniqueName(def.label, remoteNames));
-    setValues(Object.fromEntries(def.fields.filter((f) => f.defaultValue).map((f) => [f.id, f.defaultValue])));
+    form.open(id);
     setShowAdvanced(false);
     setStack(['providers', 'form']);
   };
 
   const submit = async () => {
-    if (!validation.valid || busy) return;
-    setBusy(true);
+    if (!form.valid || busy) return;
     if (browser) setStack(['providers', 'form', 'browser']);
-    const result = browser
-      ? await alto.loginWithBrowser({ provider: providerId, name: name.trim(), values })
-      : await alto.createRemote({ provider: providerId, name: name.trim(), values });
-    setBusy(false);
-    if (result.ok) {
-      onLoggedIn(result.value.name);
-      return;
-    }
-    if (browser) setStack(['providers', 'form']);
-    if (result.error.code !== 'cancelled') {
-      onFailed(result.error);
-    }
+    if (!(await form.submit())) setStack(['providers', 'form']);
   };
 
-  // Fields aren't flagged until they're filled in; the first problem is also
-  // spelled out below them.
-  const nameError = name !== '' ? validation.errors.name : undefined;
-  // A custom OAuth client's fields aren't flagged: their only problem is a
-  // missing half, which isn't the filled-in half's fault. It's explained when
-  // hovering the login button instead.
-  const clientField = (f: ProviderDefinition['fields'][number]) => f.id === 'clientId' || f.id === 'clientSecret';
-  const fieldErrors = provider.fields.map((f) =>
-    !clientField(f) && (values[f.id] ?? '') !== '' ? validation.errors[f.id] : undefined,
-  );
-  const shownError = [nameError, ...fieldErrors].find(Boolean);
-  const advancedError = provider.fields
-    .map((f) => (clientField(f) ? validation.errors[f.id] : undefined))
-    .find(Boolean);
-  const rows = provider.fields.map((field, i) => ({ field, error: fieldErrors[i] }));
+  // The first problem is also spelled out below the fields.
+  const shownError = [nameError, ...provider.fields.map(form.fieldError)].find(Boolean);
   const fieldRows = (advanced: boolean) =>
-    rows
-      .filter(({ field }) => !!field.advanced === advanced)
-      .map(({ field, error }) =>
-        fieldRow(field, values, (id, v) => setValues((current) => ({ ...current, [id]: v })), error, submit),
+    provider.fields
+      .filter((field) => !!field.advanced === advanced)
+      .map((field) =>
+        fieldRow(field, values[field.id] ?? '', (v) => form.setValue(field.id, v), form.fieldError(field), submit),
       );
   const advancedRows = fieldRows(true);
-  const advancedHelp =
-    provider.advancedHelp ??
-    (provider.oauth && {
-      title: 'Custom Client',
-      description: 'Use your own OAuth client instead of Alto’s.',
-      url: provider.oauth.customClientHelpUrl,
-      linkLabel: 'Learn how to make one',
-    });
 
   const formPage = (
     <AdwToolbarView
@@ -259,7 +166,7 @@ function LoginFlow({
           <AdwClamp maximumSize={440}>
             <GtkBox orientation="vertical" spacing={24} valign="center" className="alto-dialog-content">
               <GtkBox orientation="vertical" spacing={12} halign="center">
-                <ProviderAvatar provider={providerId} size={64} />
+                <ProviderAvatar provider={provider.id} size={64} />
                 <GtkLabel
                   className="dim-label"
                   wrap
@@ -278,7 +185,7 @@ function LoginFlow({
                   className={nameError ? 'error' : undefined}
                   tooltipText={nameError}
                   data-field="name"
-                  onChanged={setName}
+                  onChanged={form.setName}
                   onEntryActivated={submit}
                 />
                 {fieldRows(false)}
@@ -332,8 +239,8 @@ function LoginFlow({
               <GtkButton
                 className={google ? 'pill' : 'pill suggested-action'}
                 halign="center"
-                disabled={!validation.valid || busy}
-                tooltipText={advancedError}
+                disabled={!form.valid || busy}
+                tooltipText={form.clientError}
                 onClicked={submit}
                 data-action="login"
               >
@@ -377,14 +284,7 @@ function LoginFlow({
                   onClicked={() => void host.openUrl(login.authUrl!)}
                 />
               ))}
-            <GtkButton
-              label="Cancel"
-              className="pill"
-              halign="center"
-              onClicked={() => {
-                if (login) void alto.cancelLogin(login.name);
-              }}
-            />
+            <GtkButton label="Cancel" className="pill" halign="center" onClicked={form.cancel} />
           </GtkBox>
         </AdwStatusPage>
       }
@@ -434,28 +334,25 @@ function LoginFlow({
   );
 
   return (
-    <AdwNavigationView
-      stack={stack}
-      onStackChange={setStack}
-      style={{ height: '100%' }}
-      pages={[
-        { tag: 'providers', title: welcome ? 'Alto' : 'Add Account', children: providersPage },
-        { tag: 'form', title: provider.label, children: formPage },
-        { tag: 'browser', title: provider.label, canPop: false, children: browserPage },
-      ]}
-    />
+    <>
+      <AdwNavigationView
+        stack={stack}
+        onStackChange={setStack}
+        style={{ height: '100%' }}
+        pages={[
+          { tag: 'providers', title: welcome ? 'Alto' : 'Add Account', children: providersPage },
+          { tag: 'form', title: provider.label, children: formPage },
+          { tag: 'browser', title: provider.label, canPop: false, children: browserPage },
+        ]}
+      />
+      <ErrorDialog error={form.failure} onClose={form.clearFailure} />
+    </>
   );
 }
 
 /** The login as the window's page, when there are no accounts yet. */
 export function LoginPage({ menu, onLoggedIn }: { menu: GtkMenuModel; onLoggedIn(name: string): void }) {
-  const [failure, setFailure] = useState<ActionError | null>(null);
-  return (
-    <>
-      <LoginFlow welcome={{ menu }} onLoggedIn={onLoggedIn} onFailed={setFailure} />
-      <ErrorDialog error={failure} onClose={() => setFailure(null)} />
-    </>
-  );
+  return <LoginFlow welcome={{ menu }} onLoggedIn={onLoggedIn} />;
 }
 
 /** Adding another account. */
@@ -470,20 +367,16 @@ export function LoginDialog({
 }) {
   // A fresh flow each time, once the dialog has animated out, so it doesn't navigate back while closing.
   const [flow, setFlow] = useState(0);
-  const [failure, setFailure] = useState<ActionError | null>(null);
   return (
-    <>
-      <AdwDialog
-        visible={visible}
-        title="Add Account"
-        contentWidth={440}
-        contentHeight={620}
-        onClosed={onClosed}
-        onHidden={() => setFlow((n) => n + 1)}
-      >
-        <LoginFlow key={flow} onLoggedIn={onLoggedIn} onFailed={setFailure} />
-      </AdwDialog>
-      <ErrorDialog error={failure} onClose={() => setFailure(null)} />
-    </>
+    <AdwDialog
+      visible={visible}
+      title="Add Account"
+      contentWidth={440}
+      contentHeight={620}
+      onClosed={onClosed}
+      onHidden={() => setFlow((n) => n + 1)}
+    >
+      <LoginFlow key={flow} onLoggedIn={onLoggedIn} />
+    </AdwDialog>
   );
 }

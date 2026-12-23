@@ -1,4 +1,5 @@
 import {
+  activeProgress,
   describeIssue,
   type FolderView,
   folderStatusText,
@@ -10,7 +11,7 @@ import {
   type SyncIssue,
   validateExclusionPattern,
 } from '@alto/core';
-import { useAlto, useHomeDir } from '@alto/react';
+import { useExclusions, useHomeDir, useNow } from '@alto/react';
 import {
   AdwActionRow,
   AdwEntryRow,
@@ -21,8 +22,8 @@ import {
   GtkLabel,
   GtkProgressBar,
 } from '@gtk-js/adwaita';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNow, useToast } from '../ui';
+import { useRef, useState } from 'react';
+import { useToast } from '../ui';
 import { IssueDialog } from './IssueDialog';
 import { FolderStatusIcon } from './StatusIcon';
 
@@ -36,41 +37,14 @@ interface PatternRow {
 }
 
 function ExclusionsGroup({ folder }: { folder: FolderView }) {
-  const alto = useAlto();
   const toast = useToast();
+  const { patterns, change } = useExclusions(folder.id);
   const [rows, setRows] = useState<PatternRow[] | null>(null);
   const nextKey = useRef(0);
+  if (patterns && !rows) setRows(patterns.map((p, key) => ({ key: -1 - key, text: p, saved: p })));
 
-  useEffect(() => {
-    let cancelled = false;
-    alto.getExclusions(folder.id).then(
-      (patterns) => {
-        if (cancelled) return;
-        setRows(patterns.map((p) => ({ key: nextKey.current++, text: p, saved: p })));
-      },
-      // The folder went away (or its .altoignore is unreadable): nothing to edit.
-      () => {
-        if (!cancelled) setRows([]);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [alto, folder.id]);
-
-  const save = useCallback(
-    async (next: PatternRow[]) => {
-      try {
-        await alto.setExclusions(
-          folder.id,
-          next.map((r) => r.saved).filter((p) => p.trim() !== ''),
-        );
-      } catch (err) {
-        toast(`Unable to save the exclusions: ${err instanceof Error ? err.message : String(err)}`);
-      }
-    },
-    [alto, folder.id, toast],
-  );
+  const save = (old: string | null, pattern: string | null) =>
+    void change(old, pattern).catch((err: Error) => toast(`Unable to save the exclusions: ${err.message}`));
 
   if (!rows) return null;
 
@@ -90,7 +64,7 @@ function ExclusionsGroup({ folder }: { folder: FolderView }) {
           tooltipText="Add Exclusion"
           onClicked={() =>
             setRows([
-              ...(rows ?? []).filter((r) => r.text !== '' || r.saved !== ''),
+              ...rows.filter((r) => r.text !== '' || r.saved !== ''),
               { key: nextKey.current++, text: '', saved: '', fresh: true },
             ])
           }
@@ -112,9 +86,8 @@ function ExclusionsGroup({ folder }: { folder: FolderView }) {
             onChanged={(text) => update(row.key, { text })}
             onApply={() => {
               if (error || row.text.trim() === '') return;
-              const next = rows.map((r) => (r.key === row.key ? { ...r, saved: r.text } : r));
-              setRows(next);
-              void save(next);
+              update(row.key, { saved: row.text });
+              save(row.saved || null, row.text);
             }}
             suffixWidget={
               <GtkButton
@@ -123,9 +96,8 @@ function ExclusionsGroup({ folder }: { folder: FolderView }) {
                 valign="center"
                 tooltipText="Remove"
                 onClicked={() => {
-                  const next = rows.filter((r) => r.key !== row.key);
-                  setRows(next);
-                  if (row.saved !== '') void save(next);
+                  setRows(rows.filter((r) => r.key !== row.key));
+                  if (row.saved !== '') save(row.saved, null);
                 }}
               />
             }
@@ -158,8 +130,7 @@ function IssueRow({ issue, folder, onOpen }: { issue: SyncIssue; folder: FolderV
 function StatusGroup({ folder }: { folder: FolderView }) {
   const now = useNow();
   const { runtime } = folder;
-  const progress =
-    runtime.phase === 'syncing' && runtime.progress && runtime.progress.total > 0 ? runtime.progress : null;
+  const progress = activeProgress(folder);
   const failed = runtime.phase === 'offline' || runtime.phase === 'error';
   const detail = failed
     ? runtime.message

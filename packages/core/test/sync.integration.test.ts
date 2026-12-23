@@ -473,7 +473,7 @@ describe('safety', () => {
       expect(cfg.url).toMatch(/\/remote\.php\/dav\/files\/alice$/);
       await c.sync();
       expect(c.read('hello.txt')).toBe('hello nextcloud');
-      expect(await c.alto.listRemoteFolders('server', '')).toContain('nc-files');
+      expect(await c.alto.listFolders('server', '')).toContain('nc-files');
     } finally {
       await c.close();
     }
@@ -528,10 +528,10 @@ describe('remote folders', () => {
       const b = env.backends.webdav;
       const created = await client.alto.createRemote({ provider: b.provider, name: 'server', values: b.values });
       if (!created.ok) throw new Error(created.error.message);
-      const result = await client.alto.createRemoteFolder('server', `/new-${counter}/Photos/`);
+      const result = await client.alto.createFolder('server', `/new-${counter}/Photos/`);
       expect(result).toEqual({ ok: true, value: { path: `new-${counter}/Photos` } });
-      expect(await client.alto.listRemoteFolders('server', `new-${counter}`)).toEqual(['Photos']);
-      expect((await client.alto.createRemoteFolder('server', '/')).ok).toBe(false);
+      expect(await client.alto.listFolders('server', `new-${counter}`)).toEqual(['Photos']);
+      expect((await client.alto.createFolder('server', '/')).ok).toBe(false);
     } finally {
       await client.close();
     }

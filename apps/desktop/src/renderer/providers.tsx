@@ -1,4 +1,4 @@
-import { getProvider, type ProviderId, PROVIDERS } from '@alto/core';
+import { getProvider, type ProviderId } from '@alto/core';
 import { AdwAvatar, GtkImage } from '@gtk-js/adwaita';
 import { replaceIDs } from '@iconify/utils';
 import { useMemo } from 'react';
@@ -26,11 +26,6 @@ const LOGOS: Record<string, string> = {
   nextcloud,
   'owncloud-light': owncloud,
   'proton-drive': protonDrive,
-};
-
-/** GTK icon (PascalCase, gtk-js naming) used when a provider has no brand glyph. */
-const FALLBACK_ICONS: Record<string, string> = {
-  'folder-remote-symbolic': 'FolderRemote',
 };
 
 export function providerLabel(provider: ProviderId | null): string {
@@ -77,11 +72,9 @@ export function ProviderAvatar({ provider, size = 32 }: { provider: ProviderId |
           dangerouslySetInnerHTML={{ __html: logo }}
         />
       ) : (
-        <GtkImage iconName={FALLBACK_ICONS[def?.fallbackIcon ?? ''] ?? 'FolderRemote'} pixelSize={iconSize} />
+        <GtkImage iconName="FolderRemote" pixelSize={iconSize} />
       )}
     </div>
   );
   return <AdwAvatar size={size} text={def?.label ?? 'rclone'} customImage={image} />;
 }
-
-export const PROVIDER_LIST = PROVIDERS;

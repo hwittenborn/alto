@@ -1,12 +1,13 @@
 import {
+  activeProgress,
   type FolderView,
   folderStatusText,
   folderTitle,
-  formatBytes,
   lastCheckedText,
   progressFraction,
+  usageText,
 } from '@alto/core';
-import { useFolders, useHomeDir, useRemote } from '@alto/react';
+import { useFolders, useHomeDir, useNow, useRemote } from '@alto/react';
 import {
   AdwActionRow,
   AdwPreferencesGroup,
@@ -18,14 +19,14 @@ import {
   GtkLabel,
   GtkProgressBar,
 } from '@gtk-js/adwaita';
-import { useNow } from '../ui';
 import { FolderStatusIcon } from './StatusIcon';
 
 function FolderRow({ folder, onOpen }: { folder: FolderView; onOpen(): void }) {
   const home = useHomeDir();
   const now = useNow();
   const { local, remote } = folderTitle(folder, home);
-  const { phase, progress, lastCheckedAt, issues } = folder.runtime;
+  const { phase, lastCheckedAt, issues } = folder.runtime;
+  const progress = activeProgress(folder);
   const synced = phase === 'idle' && issues.length === 0 && lastCheckedAt !== null;
   return (
     <AdwActionRow
@@ -56,7 +57,7 @@ function FolderRow({ folder, onOpen }: { folder: FolderView; onOpen(): void }) {
       }
       suffixWidget={
         <>
-          {phase === 'syncing' && progress && progress.total > 0 && (
+          {progress && (
             <GtkProgressBar fraction={progressFraction(progress)} valign="center" className="alto-progress" />
           )}
           <GtkImage iconName="GoNext" />
@@ -90,19 +91,11 @@ export function FolderList({
     );
   }
 
-  const usage = remote?.usage;
-  const description =
-    usage?.used !== undefined && usage.total
-      ? `${formatBytes(usage.used)} of ${formatBytes(usage.total)} used`
-      : usage?.used !== undefined
-        ? `${formatBytes(usage.used)} used`
-        : undefined;
-
   return (
     <AdwPreferencesPage>
       <AdwPreferencesGroup
         title="Folders"
-        description={description}
+        description={remote ? usageText(remote) : undefined}
         headerSuffix={
           <GtkButton iconName="ListAdd" className="flat" tooltipText="Add Folder" onClicked={onAddFolder} />
         }

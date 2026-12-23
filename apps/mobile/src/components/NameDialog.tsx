@@ -1,5 +1,5 @@
-import { AlertDialog, Text, TextButton } from '@expo/ui/jetpack-compose';
 import { useState } from 'react';
+import { Dialog } from './Dialog';
 import { FormField } from './FormField';
 
 interface NameDialogProps {
@@ -18,29 +18,12 @@ export function NameDialog({ title, label, confirm, validate, onConfirm, onClose
   const value = text.trim();
   const error = value === '' ? null : validate(value);
   return (
-    <AlertDialog onDismissRequest={onClose}>
-      <AlertDialog.Title>
-        <Text>{title}</Text>
-      </AlertDialog.Title>
-      <AlertDialog.Text>
-        <FormField label={label} error={error} autoFocus onChange={setText} />
-      </AlertDialog.Text>
-      <AlertDialog.ConfirmButton>
-        <TextButton
-          enabled={value !== '' && !error}
-          onClick={() => {
-            onClose();
-            onConfirm(value);
-          }}
-        >
-          <Text>{confirm}</Text>
-        </TextButton>
-      </AlertDialog.ConfirmButton>
-      <AlertDialog.DismissButton>
-        <TextButton onClick={onClose}>
-          <Text>Cancel</Text>
-        </TextButton>
-      </AlertDialog.DismissButton>
-    </AlertDialog>
+    <Dialog
+      title={title}
+      actions={[{ label: confirm, enabled: value !== '' && !error, run: () => onConfirm(value) }]}
+      onClose={onClose}
+    >
+      <FormField label={label} error={error} autoFocus onChange={setText} />
+    </Dialog>
   );
 }

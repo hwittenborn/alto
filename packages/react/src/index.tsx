@@ -2,10 +2,12 @@
  * React bindings for Alto. Nothing here touches the DOM, so the same hooks
  * work in React DOM (desktop) and React Native (mobile).
  */
-import type { AltoClient, AltoState, FolderView, RemoteView } from '@alto/core';
+import { type AltoClient, type AltoState, countProblems, type FolderView, isBusy, type RemoteView } from '@alto/core';
 import { createContext, type ReactNode, useContext } from 'react';
 import { useStoreWithEqualityFn } from 'zustand/traditional';
 import { shallow } from 'zustand/shallow';
+
+export * from './hooks.ts';
 
 const AltoContext = createContext<AltoClient | null>(null);
 
@@ -47,8 +49,8 @@ export function useRemoteActivity(name: string): { busy: boolean; issues: number
   return useAltoState((s) => {
     const folders = s.folders.filter((f) => f.remote === name);
     return {
-      busy: folders.some((f) => f.runtime.phase === 'checking' || f.runtime.phase === 'syncing'),
-      issues: folders.reduce((n, f) => n + f.runtime.issues.length + (f.runtime.phase === 'error' ? 1 : 0), 0),
+      busy: folders.some(isBusy),
+      issues: countProblems(folders),
       offline: folders.length > 0 && folders.every((f) => f.runtime.phase === 'offline'),
     };
   });

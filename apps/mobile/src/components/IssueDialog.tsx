@@ -1,85 +1,51 @@
-import { baseName, conflictText, type FolderView, formatBytes, type ItemState, type SyncIssue } from '@alto/core';
-import { useAlto } from '@alto/react';
-import { AlertDialog, Column, Text, TextButton } from '@expo/ui/jetpack-compose';
-import { Alert } from 'react-native';
+import { describeItem, type FolderView, issueQuestion, type SyncIssue } from '@alto/core';
+import { useAlto, useConflict } from '@alto/react';
+import { Dialog, ErrorDialog } from './Dialog';
 
-function describeItem(item: ItemState | null): string {
-  if (!item) return 'Missing';
-  if (item.isDir) return 'Folder';
-  return `${formatBytes(item.size)}, modified ${new Date(item.mtime).toLocaleString()}`;
+interface IssueDialogProps<Issue extends SyncIssue = SyncIssue> {
+  folder: FolderView;
+  issue: Issue;
+  onClose(): void;
 }
 
-/** What to say about an issue, and the ways to settle it. */
-function useIssue(folder: FolderView, issue: SyncIssue) {
-  const alto = useAlto();
-  switch (issue.kind) {
-    case 'error':
-      return {
-        title: 'Dismiss error?',
-        text: `${issue.message}\n\nIt's shown again if it happens on the next sync.`,
-        actions: [{ label: 'Dismiss', run: () => alto.dismissIssue(folder.id, issue.id) }],
-      };
-    case 'mass-deletion': {
-      const [there, here] =
-        issue.side === 'local' ? ['on the server', 'on this phone'] : ['on this phone', 'on the server'];
-      return {
-        title: `Delete ${issue.count} files ${here}?`,
-        text: `${issue.count} of ${issue.total} synced files were deleted ${there}. Delete them ${here} as well, or restore them?`,
-        actions: [
-          { label: 'Restore', run: () => alto.resolveMassDeletion(folder.id, issue.side, 'restore') },
-          { label: 'Delete', run: () => alto.resolveMassDeletion(folder.id, issue.side, 'delete') },
-        ],
-      };
-    }
-    case 'conflict': {
-      const keep = (choice: 'local' | 'remote' | 'both') => async () => {
-        const result = await alto.resolveConflict(folder.id, issue.path, choice);
-        if (!result.ok) throw new Error(result.error.message);
-      };
-      const bothFiles = issue.local?.isDir === false && issue.remote?.isDir === false;
-      return {
-        title: 'Choose which version to keep',
-        text: `${conflictText(issue.reason, baseName(issue.path))}\n\nThis phone: ${describeItem(issue.local)}\nServer: ${describeItem(issue.remote)}`,
-        actions: [
-          { label: 'Keep this phone’s', run: keep('local') },
-          { label: 'Keep the server’s', run: keep('remote') },
-          ...(bothFiles ? [{ label: 'Keep both', run: keep('both') }] : []),
-        ],
-      };
-    }
-  }
-}
-
-export function IssueDialog({ folder, issue, onClose }: { folder: FolderView; issue: SyncIssue; onClose(): void }) {
-  const { title, text, actions } = useIssue(folder, issue);
+function ConflictDialog({ folder, issue, onClose }: IssueDialogProps<Extract<SyncIssue, { kind: 'conflict' }>>) {
+  const { sides, bothFiles, run, busy, failure } = useConflict(folder.id, issue, onClose);
+  if (failure) return <ErrorDialog error={failure} onClose={onClose} />;
+  const { title, body } = issueQuestion(issue);
+  const versions = sides
+    ? `This phone: ${describeItem(sides.local)}\nServer: ${describeItem(sides.remote)}`
+    : 'Checking both versions…';
+  const keep = (label: string, choice: 'local' | 'remote' | 'both') => ({
+    label,
+    enabled: sides !== null && !busy,
+    run: () => void run(choice),
+  });
   return (
-    <AlertDialog onDismissRequest={onClose}>
-      <AlertDialog.Title>
-        <Text>{title}</Text>
-      </AlertDialog.Title>
-      <AlertDialog.Text>
-        <Text>{text}</Text>
-      </AlertDialog.Text>
-      <AlertDialog.ConfirmButton>
-        <Column horizontalAlignment="end">
-          {actions.map(({ label, run }) => (
-            <TextButton
-              key={label}
-              onClick={() => {
-                onClose();
-                run().catch((err: Error) => Alert.alert('Something went wrong', err.message));
-              }}
-            >
-              <Text>{label}</Text>
-            </TextButton>
-          ))}
-        </Column>
-      </AlertDialog.ConfirmButton>
-      <AlertDialog.DismissButton>
-        <TextButton onClick={onClose}>
-          <Text>Cancel</Text>
-        </TextButton>
-      </AlertDialog.DismissButton>
-    </AlertDialog>
+    <Dialog
+      title={title}
+      text={`${body}\n\n${versions}`}
+      actions={[
+        keep('Keep this phone’s', 'local'),
+        keep('Keep the server’s', 'remote'),
+        ...(bothFiles ? [keep('Keep both', 'both')] : []),
+      ]}
+      keepOpen
+      onClose={onClose}
+    />
   );
+}
+
+export function IssueDialog({ issue, ...props }: IssueDialogProps) {
+  const alto = useAlto();
+  if (issue.kind === 'conflict') return <ConflictDialog issue={issue} {...props} />;
+  const { title, body } = issueQuestion(issue, 'phone');
+  const { folder, onClose } = props;
+  const actions =
+    issue.kind === 'error'
+      ? [{ label: 'Dismiss', run: () => void alto.dismissIssue(folder.id, issue.id) }]
+      : (['restore', 'delete'] as const).map((choice) => ({
+          label: choice === 'restore' ? 'Restore' : 'Delete',
+          run: () => void alto.resolveMassDeletion(folder.id, issue.side, choice),
+        }));
+  return <Dialog title={title} text={body} actions={actions} onClose={onClose} />;
 }

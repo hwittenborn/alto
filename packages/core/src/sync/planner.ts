@@ -26,6 +26,8 @@ export interface PlanInput {
   mtimeTolerance: number | null;
   /** Remote treats `A.txt` and `a.txt` as the same file. */
   remoteCaseInsensitive?: boolean;
+  /** The same for this device (Android's shared storage). */
+  localCaseInsensitive?: boolean;
   /** Restrict planning to these paths (and their descendants). */
   only?: readonly string[];
 }
@@ -86,9 +88,14 @@ export function planSync(input: PlanInput): SyncPlan {
   const blocked = new Set<string>();
   const isBlocked = (path: string) => blocked.has(path) || ancestors(path).some((a) => blocked.has(a));
 
-  if (input.remoteCaseInsensitive) {
+  if (input.remoteCaseInsensitive || input.localCaseInsensitive) {
     const seen = new Map<string, string>();
-    for (const path of local.keys()) {
+    // Here, `a.txt` renamed to `A.txt` on the server is one file on this
+    // device: downloading one and deleting the other would lose it. So both
+    // sides' names count.
+    const paths = input.localCaseInsensitive ? new Set([...local.keys(), ...remote.keys()]) : local.keys();
+    const where = input.localCaseInsensitive ? 'this device' : 'the server';
+    for (const path of paths) {
       if (!inScope(path)) continue;
       const key = path.toLowerCase();
       const other = seen.get(key);
@@ -98,7 +105,7 @@ export function planSync(input: PlanInput): SyncPlan {
           actions.push({
             type: 'error',
             path: p,
-            message: `'${other}' and '${path}' only differ in letter case, which the server can't tell apart.`,
+            message: `'${other}' and '${path}' only differ in letter case, which ${where} can't tell apart.`,
           });
         }
       } else {

@@ -1,5 +1,5 @@
 import { AdwToastOverlay, type AdwToast, type AdwToastOverlayRef } from '@gtk-js/adwaita';
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef } from 'react';
 
 const ToastContext = createContext<(toast: AdwToast | string) => void>(() => {});
 
@@ -31,16 +31,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       </AdwToastOverlay>
     </ToastContext.Provider>
   );
-}
-
-/** The current time, updated every `interval` ms: for relative times like "2 minutes ago". */
-export function useNow(interval = 30_000): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), interval);
-    return () => clearInterval(timer);
-  }, [interval]);
-  return now;
 }
 
 /** `value`, or its last non-null value once it becomes null (e.g. while a dialog or page animates away). */

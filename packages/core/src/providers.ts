@@ -50,8 +50,6 @@ export interface ProviderDefinition {
   color: string;
   /** Key of the provider's logo in `LOGOS` (apps/desktop/src/renderer/providers.tsx), when it has one. */
   iconSlug?: string;
-  /** Generic GTK icon name used when there is no brand icon. */
-  fallbackIcon: string;
   oauth?: ProviderOAuth;
   /**
    * The questions rclone's config asks during a browser login, with the
@@ -159,7 +157,6 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     fields: oauthClientFields,
     color: 'FFFFFF',
     iconSlug: 'google-drive',
-    fallbackIcon: 'folder-remote-symbolic',
     oauth: GDRIVE_OAUTH,
   },
   {
@@ -171,7 +168,6 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     fields: oauthClientFields,
     color: '0061FF',
     iconSlug: 'dropbox-light',
-    fallbackIcon: 'folder-remote-symbolic',
     oauth: DROPBOX_OAUTH,
   },
   {
@@ -183,7 +179,6 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     fields: oauthClientFields,
     color: 'FFFFFF',
     iconSlug: 'microsoft-onedrive',
-    fallbackIcon: 'folder-remote-symbolic',
     oauth: ONEDRIVE_OAUTH,
   },
   {
@@ -194,7 +189,6 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     fields: [usernameField, passwordField, { id: 'totp', label: '2FA Code', kind: 'totp', required: false }],
     color: 'FFFFFF',
     iconSlug: 'proton-drive',
-    fallbackIcon: 'folder-remote-symbolic',
   },
   {
     id: 'nextcloud',
@@ -204,7 +198,6 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     fields: [urlField, usernameField, passwordField],
     color: '0082C9',
     iconSlug: 'nextcloud',
-    fallbackIcon: 'folder-remote-symbolic',
   },
   {
     id: 'owncloud',
@@ -214,7 +207,6 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     fields: [urlField, usernameField, passwordField],
     color: '041E42',
     iconSlug: 'owncloud-light',
-    fallbackIcon: 'folder-remote-symbolic',
   },
   {
     id: 'jottacloud',
@@ -237,7 +229,6 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     ],
     color: 'FFFFFF',
     iconSlug: 'jottacloud',
-    fallbackIcon: 'folder-remote-symbolic',
     advancedHelp: {
       title: 'Login Token',
       description:
@@ -254,7 +245,6 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     auth: 'credentials',
     fields: [urlField, usernameField, passwordField],
     color: '3584E4',
-    fallbackIcon: 'folder-remote-symbolic',
   },
 ];
 

@@ -4,6 +4,8 @@ import type { ProviderId } from './providers.ts';
 export interface LocalFs {
   /** The user's home directory (used for `~` display and path expansion). */
   readonly homeDir: string;
+  /** Whether `A.txt` and `a.txt` are the same file here. */
+  readonly caseInsensitive?: boolean;
   stat(path: string): Promise<{ isDir: boolean } | null>;
   /** Read a small text file. Returns null when the file doesn't exist. */
   readTextFile(path: string): Promise<string | null>;
@@ -27,6 +29,8 @@ export interface Platform {
   hostName: string;
   /** Open an authorization URL in the user's browser. */
   openAuthUrl(url: string, provider: ProviderId): Promise<void> | void;
+  /** The page rclone shows after signing in there: a Go html/template, on one line. By default, rclone's own. */
+  signInPage?: string;
   /** Optional logger. */
   log?: (level: 'debug' | 'info' | 'warn' | 'error', message: string, ...data: unknown[]) => void;
 }

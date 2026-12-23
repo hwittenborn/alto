@@ -1,0 +1,30 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.hunterwittenborn.alto'
+version = '1.0.0'
+
+android {
+  namespace "com.hunterwittenborn.alto.sync"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  implementation "com.facebook.react:react-android"
+  implementation "com.squareup.okhttp3:okhttp:4.9.2"
+}
+
+// rclone, bundled as a "library" so Android installs it where programs may be run from.
+def installRclone = tasks.register("installRclone", Exec) {
+  workingDir file("..")
+  commandLine "node", "fetch-rclone.mjs", *(findProperty("reactNativeArchitectures") ?: "arm64-v8a").split(",")
+}
+tasks.named("preBuild") { dependsOn installRclone }
