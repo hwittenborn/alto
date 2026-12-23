@@ -110,6 +110,7 @@ export interface AltoApi {
   addFolder(input: AddFolderInput): Promise<ActionResult<{ id: string }>>;
   removeFolder(id: string): Promise<void>;
   setFolderPaused(id: string, paused: boolean): Promise<void>;
+  setAllPaused(paused: boolean): Promise<void>;
   getExclusions(id: string): Promise<string[]>;
   setExclusions(id: string, patterns: string[]): Promise<void>;
   dismissIssue(folderId: string, issueId: string): Promise<void>;
@@ -132,6 +133,7 @@ export const ALTO_API_METHODS = [
   'addFolder',
   'removeFolder',
   'setFolderPaused',
+  'setAllPaused',
   'getExclusions',
   'setExclusions',
   'dismissIssue',

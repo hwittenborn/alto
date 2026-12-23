@@ -17,7 +17,13 @@ import path from 'node:path';
 import ipc from '@/ipc-main';
 import type { MainEvents } from '@/ipc-shared';
 import { assetPath, bundledRclone, cacheDir, configDir } from './main/paths';
-import { isAutostartEnabled, loadPreferences, savePreferences, setAutostart } from './main/preferences';
+import {
+  clampFolderConcurrency,
+  isAutostartEnabled,
+  loadPreferences,
+  savePreferences,
+  setAutostart,
+} from './main/preferences';
 import { AltoTray } from './main/tray';
 
 app.setName('Alto');
@@ -216,8 +222,16 @@ function registerIpc(): void {
     configDir: configDir(),
     autostart: isAutostartEnabled(),
     rclonePath,
+    folderConcurrency: loadPreferences().folderConcurrency,
   }));
   ipc.handle('app:set-autostart', async (_e, enabled) => setAutostart(enabled));
+  ipc.handle('app:set-folder-concurrency', async (_e, concurrency) => {
+    const clamped = clampFolderConcurrency(concurrency);
+    const prefs = loadPreferences();
+    savePreferences({ ...prefs, folderConcurrency: clamped });
+    alto?.setFolderConcurrency(clamped);
+    return clamped;
+  });
 }
 
 function showNotice(notice: AttentionNotice): void {
@@ -249,13 +263,22 @@ async function startAlto(binary: string, storage: AltoStorage): Promise<void> {
   }
 
   // The desktop's own trash (GIO, Finder, the Recycle Bin), like GTK apps get from g_file_trash.
-  const localFs = new NodeLocalFs({ trash: (p) => shell.trashItem(p) });
+  const protectedPaths = [configDir(), cacheDir()];
+  const localFs = new NodeLocalFs({
+    trash: (p) => shell.trashItem(p),
+    ignoredPaths: protectedPaths,
+    protectedPaths,
+    onWatchError: (watchPath, err) => {
+      console.warn(`Watcher warning for ${watchPath}:`, err);
+    },
+  });
   // Without rclone, a client that always fails keeps the UI able to show the error.
   const rclone = daemon?.client ?? new RcloneClient({ url: 'http://127.0.0.1:1/' });
 
   alto = new Alto({
     rclone,
     storage,
+    folderConcurrency: loadPreferences().folderConcurrency,
     platform: {
       localFs,
       hostName: hostname(),
@@ -302,7 +325,12 @@ app.on('second-instance', () => showWindow());
 
 app.on('ready', async () => {
   registerIpc();
-  tray = new AltoTray({ open: showWindow, syncNow: () => void alto?.syncNow(), quit });
+  tray = new AltoTray({
+    open: showWindow,
+    syncNow: () => void alto?.syncNow(),
+    togglePauseAll: (paused) => void alto?.setAllPaused(paused),
+    quit,
+  });
   storage = new SqliteStorage(path.join(configDir(), 'alto.db'));
   createWindow();
   try {
