@@ -11,6 +11,7 @@ import systemUpdate from '@expo/material-symbols/system_update_alt.xml';
 import { useRouter } from 'expo-router';
 import Storage from 'expo-sqlite/kv-store';
 import { type ComponentProps, useEffect, useState } from 'react';
+import { BetaNotice } from '../components/BetaNotice';
 import { filesIntro, folderIntro, Intro } from '../components/Intro';
 import { Panel } from '../components/Panel';
 import { ProviderAvatar } from '../components/ProviderAvatar';
@@ -90,7 +91,7 @@ export default function Home() {
 
   const settingsButton = <IconAction icon={settings} label="Settings" onClick={() => router.push('/settings')} />;
   const step = (props: ComponentProps<typeof Intro>) => (
-    <Screen title="Alto" fill actions={settingsButton}>
+    <Screen title="Alto" fill actions={settingsButton} dialog={<BetaNotice />}>
       <Intro {...props} />
     </Screen>
   );
@@ -98,7 +99,7 @@ export default function Home() {
   if (error === null) {
     if (!files) return step(filesIntro(folderOpen));
     // Not a step yet: which one is next isn't known.
-    if (!ready) return <Screen title="Alto" actions={settingsButton} children={null} />;
+    if (!ready) return <Screen title="Alto" actions={settingsButton} dialog={<BetaNotice />} children={null} />;
     const [first] = remotes;
     if (!first) {
       return step({
@@ -141,6 +142,7 @@ export default function Home() {
   return (
     <Screen
       title="Alto"
+      dialog={<BetaNotice />}
       actions={
         <>
           <IconAction icon={sync} label="Sync now" onClick={() => void alto.syncNow()} />
