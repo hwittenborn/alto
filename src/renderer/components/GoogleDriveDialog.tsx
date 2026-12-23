@@ -78,17 +78,20 @@ function ProjectPage({
                 className="circular"
                 hasFrame={false}
                 valign="center"
-                tooltipText="How This Works"
+                tooltipText="Technical Details"
                 data-action="google-why"
                 popover={
                   <GtkLabel
                     wrap
                     xalign={0}
-                    style={{ width: 280, padding: 6 }}
+                    style={{ width: 300, padding: 6 }}
                     label={
-                      'Google limits how much Drive traffic an app gets, and right now everyone using Alto shares one ' +
-                      'limit. These steps give you your own, so other people’s syncing can’t slow yours down.\n\n' +
-                      'Your files stay private either way.'
+                      'Google Drive’s API quota is counted per Google Cloud project, and by default every Alto user ' +
+                      'shares Alto’s.\n\n' +
+                      'This creates a project in your own Google account. Alto sends its ID with each Drive request ' +
+                      '(the X-Goog-User-Project header), so your requests use your own quota.\n\n' +
+                      'Alto only keeps the project ID from the downloaded file. The OAuth client in it isn’t used, ' +
+                      'and what Alto can access doesn’t change.'
                     }
                   />
                 }
