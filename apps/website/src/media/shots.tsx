@@ -122,8 +122,8 @@ function preview({ width, height }: { width: number; height: number }): ReactNod
 }
 
 const SNAP_MAX = 2 * 1024 * 1024;
-// 1920×640
-const BANNER = { width: 1280, height: 640 / 1.5, scale: 1.5, maxBytes: SNAP_MAX };
+// 1944×648: the store only takes exactly 3:1, and a fraction of a CSS pixel can't be captured.
+const BANNER = { width: 1296, height: 432, scale: 1.5, maxBytes: SNAP_MAX };
 // 1920×1080
 const SCREENSHOT = { width: 1536, height: 864, scale: 1.25, maxBytes: SNAP_MAX };
 
@@ -137,7 +137,7 @@ export const SHOTS: Shot[] = [
       <>
         <Ground kind="mist" grain />
         <Brand style={{ left: 64, top: 0, bottom: 0, width: 340 }} />
-        <Win box={{ x: 440, y: 64, w: 800, h: BANNER.height - 64 + 120 }} fade />
+        <Win box={{ x: 456, y: 64, w: 800, h: BANNER.height - 64 + 120 }} fade />
       </>
     ),
   },
