@@ -1,8 +1,10 @@
+import { type LanguagePreference, LOCALE_LABELS, SUPPORTED_LOCALES } from '@alto/core';
 import buildInfo from '@alto/node/build-info.json';
 import { useAltoState } from '@alto/react';
 import {
   AdwAboutDialog,
   AdwActionRow,
+  AdwComboRow,
   AdwDialog,
   AdwHeaderBar,
   AdwPreferencesGroup,
@@ -13,11 +15,15 @@ import {
 } from '@gtk-js/adwaita';
 import { useEffect, useState } from 'react';
 import type { AppInfo } from '@/ipc-shared';
+import { useI18n } from '../i18n';
 import { host } from '../ui';
 
 declare const ALTO_RELEASE_NOTES: string;
 
+const LANGUAGE_OPTIONS: readonly LanguagePreference[] = ['system', ...SUPPORTED_LOCALES];
+
 export function AboutDialog({ visible, onClosed }: { visible: boolean; onClosed(): void }) {
+  const { t } = useI18n();
   const rcloneVersion = useAltoState((s) => s.rcloneVersion);
   return (
     <AdwAboutDialog
@@ -28,7 +34,7 @@ export function AboutDialog({ visible, onClosed }: { visible: boolean; onClosed(
       applicationIcon="ComHunterwittenbornAlto"
       developerName="Hunter Wittenborn"
       version={buildInfo.displayVersion}
-      comments="Keep your files in sync with the cloud."
+      comments={t('about.comments')}
       website="https://github.com/hwittenborn/alto"
       supportUrl="https://github.com/hwittenborn/alto/discussions"
       issueUrl="https://github.com/hwittenborn/alto/issues"
@@ -38,13 +44,14 @@ export function AboutDialog({ visible, onClosed }: { visible: boolean; onClosed(
       copyright="© 2022-2026 Hunter Wittenborn"
       licenseType="GPL-3.0-or-later"
       developers={['Hunter Wittenborn https://hunterwittenborn.com']}
-      creditSections={[{ name: 'App icons by', people: ['Adrien Facélina'] }]}
-      legalSections={[{ title: 'Provider logos', copyright: 'selfh.st/icons', licenseType: 'CC-BY-4.0' }]}
+      creditSections={[{ name: t('about.appIconsBy'), people: ['Adrien Facélina'] }]}
+      legalSections={[{ title: t('about.providerLogos'), copyright: 'selfh.st/icons', licenseType: 'CC-BY-4.0' }]}
     />
   );
 }
 
 export function PreferencesDialog({ visible, onClosed }: { visible: boolean; onClosed(): void }) {
+  const { t, language, setLanguage } = useI18n();
   const [info, setInfo] = useState<AppInfo | null>(null);
   const rcloneVersion = useAltoState((s) => s.rcloneVersion);
 
@@ -52,28 +59,42 @@ export function PreferencesDialog({ visible, onClosed }: { visible: boolean; onC
     if (visible) void host.info().then(setInfo);
   }, [visible]);
 
+  const languageItems = LANGUAGE_OPTIONS.map((option) =>
+    option === 'system' ? t('preferences.languageSystem') : LOCALE_LABELS[option],
+  );
+  const selectedLanguageIndex = Math.max(0, LANGUAGE_OPTIONS.indexOf(language));
+
   return (
-    <AdwDialog visible={visible} title="Preferences" contentWidth={480} contentHeight={460} onClosed={onClosed}>
+    <AdwDialog visible={visible} title={t('preferences.title')} contentWidth={480} contentHeight={460} onClosed={onClosed}>
       <AdwToolbarView
         style={{ height: '100%' }}
-        topBars={<AdwHeaderBar titleWidget={<GtkWindowTitle title="Preferences" />} />}
+        topBars={<AdwHeaderBar titleWidget={<GtkWindowTitle title={t('preferences.title')} />} />}
         content={
           <AdwPreferencesPage>
-            <AdwPreferencesGroup title="General">
+            <AdwPreferencesGroup title={t('preferences.general')}>
               <AdwSwitchRow
-                title="Run in Background"
-                subtitle="Start Alto when you log in and keep syncing without a window"
+                title={t('preferences.runInBackground')}
+                subtitle={t('preferences.runInBackgroundSubtitle')}
                 active={info?.autostart ?? false}
                 onActiveChanged={(active) => {
                   void host.setAutostart(active).then((autostart) => setInfo((i) => (i ? { ...i, autostart } : i)));
                 }}
               />
+              <AdwComboRow
+                title={t('preferences.language')}
+                items={languageItems}
+                selected={selectedLanguageIndex}
+                onSelected={(index) => {
+                  const chosen = LANGUAGE_OPTIONS[index];
+                  if (chosen) void setLanguage(chosen);
+                }}
+              />
             </AdwPreferencesGroup>
             <AdwPreferencesGroup title="rclone">
-              <AdwActionRow title="Version" subtitle={rcloneVersion ?? '—'} className="property" />
-              <AdwActionRow title="Program" subtitle={info?.rclonePath ?? '—'} className="property" />
+              <AdwActionRow title={t('preferences.version')} subtitle={rcloneVersion ?? '—'} className="property" />
+              <AdwActionRow title={t('preferences.program')} subtitle={info?.rclonePath ?? '—'} className="property" />
               <AdwActionRow
-                title="Configuration"
+                title={t('preferences.configuration')}
                 subtitle={info ? `${info.configDir}/rclone.conf` : '—'}
                 className="property"
               />

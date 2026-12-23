@@ -22,6 +22,7 @@ import {
   GtkProgressBar,
 } from '@gtk-js/adwaita';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useI18n } from '../i18n';
 import { useNow, useToast } from '../ui';
 import { IssueDialog } from './IssueDialog';
 import { FolderStatusIcon } from './StatusIcon';
@@ -36,6 +37,7 @@ interface PatternRow {
 }
 
 function ExclusionsGroup({ folder }: { folder: FolderView }) {
+  const { locale, t } = useI18n();
   const alto = useAlto();
   const toast = useToast();
   const [rows, setRows] = useState<PatternRow[] | null>(null);
@@ -66,28 +68,28 @@ function ExclusionsGroup({ folder }: { folder: FolderView }) {
           next.map((r) => r.saved).filter((p) => p.trim() !== ''),
         );
       } catch (err) {
-        toast(`Unable to save the exclusions: ${err instanceof Error ? err.message : String(err)}`);
+        toast(t('folderPage.exclusions.saveError', { error: err instanceof Error ? err.message : String(err) }));
       }
     },
-    [alto, folder.id, toast],
+    [alto, folder.id, t, toast],
   );
 
   if (!rows) return null;
 
   const update = (key: number, patch: Partial<PatternRow>) =>
     setRows((current) => current?.map((r) => (r.key === key ? { ...r, ...patch } : r)) ?? null);
-  const errors = rows.map((row) => (row.text === '' ? null : validateExclusionPattern(row.text)));
+  const errors = rows.map((row) => (row.text === '' ? null : validateExclusionPattern(row.text, locale)));
   const shownError = errors.find(Boolean);
 
   return (
     <AdwPreferencesGroup
-      title="File/Folder Exclusions"
-      description="Matching files and folders aren't synced. Patterns use .gitignore syntax (like *.tmp or build/) and are shared with every device syncing this folder."
+      title={t('folderPage.exclusions.title')}
+      description={t('folderPage.exclusions.description')}
       headerSuffix={
         <GtkButton
           iconName="ListAdd"
           className="flat"
-          tooltipText="Add Exclusion"
+          tooltipText={t('folderPage.exclusions.addTooltip')}
           onClicked={() =>
             setRows([
               ...(rows ?? []).filter((r) => r.text !== '' || r.saved !== ''),
@@ -102,7 +104,7 @@ function ExclusionsGroup({ folder }: { folder: FolderView }) {
         return (
           <AdwEntryRow
             key={row.key}
-            title="Pattern"
+            title={t('folderPage.exclusions.pattern')}
             text={row.text}
             className={error ? 'error' : undefined}
             tooltipText={error ?? undefined}
@@ -121,7 +123,7 @@ function ExclusionsGroup({ folder }: { folder: FolderView }) {
                 iconName="ListRemove"
                 className="flat"
                 valign="center"
-                tooltipText="Remove"
+                tooltipText={t('common.remove')}
                 onClicked={() => {
                   const next = rows.filter((r) => r.key !== row.key);
                   setRows(next);
@@ -138,8 +140,9 @@ function ExclusionsGroup({ folder }: { folder: FolderView }) {
 }
 
 function IssueRow({ issue, folder, onOpen }: { issue: SyncIssue; folder: FolderView; onOpen(): void }) {
+  const { locale } = useI18n();
   const home = useHomeDir();
-  const { title, subtitle } = describeIssue(issue, folder, home);
+  const { title, subtitle } = describeIssue(issue, folder, home, locale);
   const icon = issue.kind === 'error' ? 'DialogError' : 'DialogWarning';
   return (
     <AdwActionRow
@@ -156,6 +159,7 @@ function IssueRow({ issue, folder, onOpen }: { issue: SyncIssue; folder: FolderV
 }
 
 function StatusGroup({ folder }: { folder: FolderView }) {
+  const { locale } = useI18n();
   const now = useNow();
   const { runtime } = folder;
   const progress =
@@ -164,15 +168,15 @@ function StatusGroup({ folder }: { folder: FolderView }) {
   const detail = failed
     ? runtime.message
     : progress
-      ? progressBytesText(progress)
+      ? progressBytesText(progress, locale)
       : runtime.lastCheckedAt !== null && runtime.phase !== 'checking'
-        ? lastCheckedText(runtime.lastCheckedAt, now)
+        ? lastCheckedText(runtime.lastCheckedAt, now, locale)
         : null;
   return (
     <AdwPreferencesGroup>
       {/* One line each, so the row keeps its height while the file names change. */}
       <AdwActionRow
-        title={folderStatusText(folder)}
+        title={folderStatusText(folder, locale)}
         titleLines={1}
         subtitle={detail ?? undefined}
         subtitleLines={failed ? 3 : 1}
@@ -182,7 +186,7 @@ function StatusGroup({ folder }: { folder: FolderView }) {
             <GtkProgressBar
               fraction={progressFraction(progress)}
               showText
-              text={progressCountText(progress)}
+              text={progressCountText(progress, locale)}
               valign="center"
               className="alto-progress"
             />
@@ -194,6 +198,7 @@ function StatusGroup({ folder }: { folder: FolderView }) {
 }
 
 export function FolderPage({ folder }: { folder: FolderView }) {
+  const { t } = useI18n();
   const [openIssue, setOpenIssue] = useState<SyncIssue | null>(null);
   const home = useHomeDir();
   const { local, remote } = folderTitle(folder, home);
@@ -204,25 +209,24 @@ export function FolderPage({ folder }: { folder: FolderView }) {
       <AdwPreferencesPage>
         <StatusGroup folder={folder} />
         {issues.length > 0 && (
-          <AdwPreferencesGroup title="Issues" description="These items need your attention before they can be synced.">
+          <AdwPreferencesGroup title={t('folderPage.issues.title')} description={t('folderPage.issues.description')}>
             {issues.map((issue) => (
               <IssueRow key={issue.id} issue={issue} folder={folder} onOpen={() => setOpenIssue(issue)} />
             ))}
           </AdwPreferencesGroup>
         )}
         <ExclusionsGroup folder={folder} />
-        <AdwPreferencesGroup title="Details">
-          <AdwActionRow title="Local folder" subtitle={local} className="property" />
-          <AdwActionRow title="Remote folder" subtitle={`${folder.remote}:${remote}`} className="property" />
+        <AdwPreferencesGroup title={t('folderPage.details.title')}>
+          <AdwActionRow title={t('folderPage.details.localFolder')} subtitle={local} className="property" />
+          <AdwActionRow
+            title={t('folderPage.details.remoteFolder')}
+            subtitle={`${folder.remote}:${remote}`}
+            className="property"
+          />
         </AdwPreferencesGroup>
         {/* AdwPreferencesPage only takes groups: the note is an untitled one, like a footer. */}
         <AdwPreferencesGroup>
-          <GtkLabel
-            className="caption dim-label"
-            wrap
-            xalign={0}
-            label="Deleted local files are moved to the trash. Files changed on both sides are never overwritten without asking."
-          />
+          <GtkLabel className="caption dim-label" wrap xalign={0} label={t('folderPage.footerNote')} />
         </AdwPreferencesGroup>
       </AdwPreferencesPage>
       {openIssue && <IssueDialog folder={folder} issue={openIssue} onClosed={() => setOpenIssue(null)} />}

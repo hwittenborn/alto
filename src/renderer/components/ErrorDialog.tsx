@@ -1,4 +1,5 @@
 import { AdwAlertDialog, GtkScrolledWindow, GtkTextView } from '@gtk-js/adwaita';
+import { useI18n } from '../i18n';
 import { useRetained } from '../ui';
 
 export interface ErrorDialogContent {
@@ -23,6 +24,7 @@ export function ErrorDialog({
   onClose(): void;
   onHidden?(): void;
 }) {
+  const { t } = useI18n();
   const shown = useRetained(error);
   const detail = shown?.detail;
   return (
@@ -46,7 +48,7 @@ export function ErrorDialog({
           </GtkScrolledWindow>
         ) : undefined
       }
-      responses={[{ id: 'ok', label: 'OK', appearance: 'suggested' }]}
+      responses={[{ id: 'ok', label: t('common.ok'), appearance: 'suggested' }]}
       defaultResponse="ok"
       closeResponse="ok"
       onResponse={onClose}
