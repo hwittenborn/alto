@@ -13,6 +13,7 @@ import {
   GtkButton,
   GtkImage,
   GtkLabel,
+  GtkMenuButton,
   GtkScrolledWindow,
   GtkSpinner,
   GtkWindowTitle,
@@ -44,6 +45,12 @@ function ProjectPage({
   onChooseFile(): void;
 }) {
   const [opened, setOpened] = useState(false);
+  // The dialog focuses its first button when it opens, which only explains things.
+  const open = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => open.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const openSetup = () => {
     void host.openUrl(GOOGLE_PROJECT_SETUP_URL);
     setOpened(true);
@@ -60,17 +67,39 @@ function ProjectPage({
               wrap
               justify="center"
             />
-            <GtkLabel
-              wrap
-              justify="center"
-              label="Google limits how much all Alto users can sync together. This gives you your own limit, for free."
-            />
+            <GtkBox spacing={6} halign="center">
+              <GtkLabel
+                wrap
+                justify="center"
+                label="Google Drive can slow down when lots of people use Alto. This keeps Alto fast for you, for free."
+              />
+              <GtkMenuButton
+                iconName="HelpAbout"
+                className="circular"
+                hasFrame={false}
+                valign="center"
+                tooltipText="How This Works"
+                data-action="google-why"
+                popover={
+                  <GtkLabel
+                    wrap
+                    xalign={0}
+                    style={{ width: 280, padding: 6 }}
+                    label={
+                      'Google limits how much Drive traffic an app gets, and right now everyone using Alto shares one ' +
+                      'limit. These steps give you your own, so other people’s syncing can’t slow yours down.\n\n' +
+                      'Your files stay private either way.'
+                    }
+                  />
+                }
+              />
+            </GtkBox>
           </GtkBox>
           {/* Only to read, so focus goes to the button. */}
           <AdwPreferencesGroup>
             <AdwActionRow
               title="Click Open Google below"
-              subtitle="Use the same Google account. If Google Cloud welcomes you, agree to the terms."
+              subtitle="Use the same Google account. If a terms pop-up appears, tick the box and click Agree and continue."
               prefixWidget={<GtkLabel className="heading" label="1" />}
               tabIndex={-1}
             />
@@ -103,6 +132,7 @@ function ProjectPage({
             </GtkBox>
           ) : (
             <GtkButton
+              ref={open}
               className="pill suggested-action"
               halign="center"
               label="Open Google"
