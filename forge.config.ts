@@ -1,3 +1,4 @@
+import { ChameoElectronPlugin } from '@chameo/electron-forge-plugin';
 import type { ForgeConfig } from '@electron-forge/shared-types';
 import { MakerZIP } from '@electron-forge/maker-zip';
 import { MakerDeb, type MakerDebConfig } from '@electron-forge/maker-deb';
@@ -109,6 +110,7 @@ const config: ForgeConfig = {
     } satisfies MakerAppImageConfig),
   ],
   plugins: [
+    new ChameoElectronPlugin(),
     new VitePlugin({
       build: [
         { entry: 'src/main.ts', config: 'vite.main.config.ts', target: 'main' },
