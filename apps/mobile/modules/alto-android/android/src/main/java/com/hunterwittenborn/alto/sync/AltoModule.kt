@@ -12,6 +12,8 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -137,6 +139,7 @@ class AltoModule : Module() {
           Updater.install(
             context, url,
             progress = { sendEvent("onUpdateProgress", mapOf("progress" to it)) },
+            ask = { askToInstall(again = false) },
             failed = { promise.resolve(it) },
           )
         } catch (e: Exception) {
@@ -144,6 +147,8 @@ class AltoModule : Module() {
         }
       }
     }
+
+    Function("askToInstall") { appContext.currentActivity?.runOnUiThread { askToInstall(again = true) } }
 
     // --- permissions
 
@@ -156,12 +161,20 @@ class AltoModule : Module() {
     OnActivityEntersForeground {
       stopWaiting()
       SyncService.showStatus(context)
+      appContext.currentActivity?.let { Updater.ask(it, again = false) }
     }
     Function("isUnrestricted") {
       context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
     }
     @SuppressLint("BatteryLife")
     Function("requestUnrestricted") { openSettings(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) }
+  }
+
+  /** Only while Alto is on screen: Android doesn't show it otherwise. Until then it waits for Alto to be opened. */
+  private fun askToInstall(again: Boolean) {
+    val activity = appContext.currentActivity ?: return
+    val visible = (activity as LifecycleOwner).lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    if (visible) Updater.ask(activity, again)
   }
 
   private fun openSettings(action: String) {

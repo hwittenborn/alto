@@ -53,6 +53,8 @@ declare class AltoAndroid extends NativeModule<Events> {
   requestInstallUpdates(): void;
   /** Resolves only if it wasn't installed: with why, or null if the user said no. */
   installUpdate(url: string): Promise<string | null>;
+  /** Show Android's question about installing the update again, if it was closed without an answer. */
+  askToInstall(): void;
 
   hasFilesAccess(): boolean;
   /** Alto comes back by itself once it's allowed. */

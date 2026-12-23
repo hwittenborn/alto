@@ -71,6 +71,7 @@ export async function checkForUpdate(): Promise<void> {
 
 export async function installUpdate(): Promise<void> {
   const { update, progress } = useUpdates.getState();
+  if (progress === 1) native.askToInstall();
   if (!update || progress !== null) return;
   if (!native.canInstallUpdates()) {
     native.requestInstallUpdates();

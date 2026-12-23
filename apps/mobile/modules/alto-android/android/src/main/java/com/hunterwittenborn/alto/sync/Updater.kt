@@ -1,5 +1,6 @@
 package com.hunterwittenborn.alto.sync
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -20,11 +21,26 @@ object Updater {
   private const val DONE = "com.hunterwittenborn.alto.UPDATE_DONE"
   private const val TIMEOUT = 30_000
 
+  /** Android's question whether to install it, until that's answered. */
+  private var question: Intent? = null
+  private var asked = false
+
+  /** Shows Android's question, if there is one. `again`: also when it was shown before. On the main thread. */
+  fun ask(activity: Activity, again: Boolean) {
+    val intent = question ?: return
+    if (asked && !again) return
+    asked = true
+    activity.startActivity(intent)
+  }
+
   /**
    * Downloads the APK and hands it to Android. `progress` is the download's, from 0 to 1.
-   * `failed` is called if it isn't installed, with null if the user said no.
+   * `ask` is called when Android has a question for the user first (see `ask` above), and
+   * `failed` if it isn't installed, with null if the user said no.
    */
-  fun install(context: Context, url: String, progress: (Double) -> Unit, failed: (String?) -> Unit) {
+  fun install(
+    context: Context, url: String, progress: (Double) -> Unit, ask: () -> Unit, failed: (String?) -> Unit,
+  ) {
     val installer = context.packageManager.packageInstaller
     // What an earlier try left behind.
     installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
@@ -38,7 +54,7 @@ object Updater {
     try {
       installer.openSession(id).use { session ->
         download(url, session, progress)
-        listen(context, id, failed)
+        listen(context, id, ask, failed)
         val done = PendingIntent.getBroadcast(
           context, id, Intent(DONE).setPackage(context.packageName),
           // Android adds the outcome to it.
@@ -88,22 +104,22 @@ object Updater {
     }
   }
 
-  private fun listen(context: Context, id: Int, failed: (String?) -> Unit) {
+  private fun listen(context: Context, id: Int, ask: () -> Unit, failed: (String?) -> Unit) {
     val receiver = object : BroadcastReceiver() {
       override fun onReceive(received: Context, intent: Intent) {
         if (intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != id) return
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
           PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-            // Android wants to ask first.
             @Suppress("DEPRECATION")
-            val question = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-            context.startActivity(question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return
+            question = intent.getParcelableExtra(Intent.EXTRA_INTENT)
+            asked = false
+            return ask()
           }
           PackageInstaller.STATUS_SUCCESS -> Unit
           PackageInstaller.STATUS_FAILURE_ABORTED -> failed(null)
           else -> failed(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Android didn't install it.")
         }
+        question = null
         context.unregisterReceiver(this)
       }
     }
