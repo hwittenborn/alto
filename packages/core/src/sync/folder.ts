@@ -1,6 +1,7 @@
 import PQueue from 'p-queue';
 import { EXCLUSION_FILE_NAME, Exclusions } from '../exclusions.ts';
 
+import type { History, HistoryEvent, HistoryKind } from '../history.ts';
 import { baseName, depth, formatLocalPath, isWithin, joinPath, parentPath, splitExtension } from '../paths.ts';
 import type { Platform } from '../platform.ts';
 import { errorText, type RcloneClient, RcloneError } from '../rclone/client.ts';
@@ -57,6 +58,7 @@ export interface SyncFolderDeps {
   rclone: RcloneClient;
   storage: AltoStorage;
   platform: Platform;
+  history: History;
   /** Parallel transfers per folder. */
   concurrency: number;
   getRemoteInfo(remote: string, signal?: AbortSignal): Promise<RemoteFsInfo>;
@@ -172,6 +174,8 @@ export class SyncFolder {
   private cycleRunning = false;
   private readonly pendingBaseline = new Map<string, BaselineEntry | null>();
   private readonly issues = new Map<string, SyncIssue>();
+  /** The conflicts and errors that are in the history already, so each is there once however long it lasts. */
+  private reported: Set<string> | null = null;
   private readonly allowMassDeletion = new Set<Side>();
   private readonly heldDeletions = new Map<Side, string[]>();
   private lock: Promise<unknown> = Promise.resolve();
@@ -259,6 +263,37 @@ export class SyncFolder {
   private addIssue(issue: SyncIssue, into: Map<string, SyncIssue>): void {
     const existing = this.issues.get(issue.id);
     into.set(issue.id, existing ? { ...issue, detectedAt: existing.detectedAt } : issue);
+    if (issue.kind === 'conflict') this.reportProblem('conflict', issue.path, issue.reason);
+  }
+
+  private addError(path: string, err: unknown, into: Map<string, SyncIssue>): void {
+    const message = errorText(err);
+    this.addIssue({ id: errorIssueId(path, message), kind: 'error', path, message, detectedAt: Date.now() }, into);
+    // Losing the connection fails every file on its way. They sync once it's back.
+    if (!(err instanceof RcloneError && err.isConnectivity)) this.reportProblem('error', path, message);
+  }
+
+  // --- history -------------------------------------------------------------
+
+  private report(kind: HistoryKind, path: string, extra: Pick<HistoryEvent, 'size' | 'items' | 'detail'> = {}): void {
+    const { id: folderId, localPath: folder } = this.record;
+    this.deps.history.add({ time: Date.now(), folderId, folder, kind, path, ...extra });
+  }
+
+  /** By path and not by text: some servers put a different request ID in each error. */
+  private reportProblem(kind: 'conflict' | 'error', path: string, detail: string): void {
+    const key = `${kind}:${path}`;
+    if (this.reported?.has(key)) return;
+    this.reported?.add(key);
+    this.report(kind, path, { detail });
+  }
+
+  /** After a cycle that looked at everything it should have: what's no longer a problem is news if it comes back. */
+  private settleIssues(issues: Map<string, SyncIssue>): void {
+    this.replaceIssues(issues);
+    this.reported = new Set(
+      [...issues.values()].flatMap((issue) => (issue.kind === 'mass-deletion' ? [] : `${issue.kind}:${issue.path}`)),
+    );
   }
 
   dismissIssue(issueId: string): void {
@@ -354,6 +389,7 @@ export class SyncFolder {
     try {
       await this.cycle(scope);
     } finally {
+      await this.deps.history.flush();
       clearTimeout(showCheck);
       this.cycleRunning = false;
     }
@@ -365,18 +401,19 @@ export class SyncFolder {
 
     const cycleIssues = new Map<string, SyncIssue>();
     const now = Date.now();
-    const pushError = (path: string, message: string) =>
-      this.addIssue({ id: errorIssueId(path, message), kind: 'error', path, message, detectedAt: now }, cycleIssues);
+    const pushError = (path: string, err: unknown) => this.addError(path, err, cycleIssues);
 
     try {
+      this.reported ??= new Set(
+        (await this.deps.history.openProblems(this.id)).map(({ kind, path }) => `${kind}:${path}`),
+      );
       const localFs = this.deps.platform.localFs;
       const root = await localFs.stat(this.record.localPath);
       if (!root?.isDir) {
         // Never propagate a vanished local folder (unmounted drive, moved folder…).
-        this.update({
-          phase: 'error',
-          message: `The local folder '${formatLocalPath(this.record.localPath, localFs.homeDir)}' doesn't exist.`,
-        });
+        const message = `The local folder '${formatLocalPath(this.record.localPath, localFs.homeDir)}' doesn't exist.`;
+        this.reportProblem('error', '', message);
+        this.update({ phase: 'error', message });
         return;
       }
 
@@ -387,7 +424,7 @@ export class SyncFolder {
       if (scope) {
         const narrowed = await this.planPaths(scope, synced, tolerance, info);
         if (narrowed) {
-          await this.runNarrowCycle(scope, narrowed, info, now);
+          await this.runNarrowCycle(scope, narrowed, info);
           return;
         }
       }
@@ -477,7 +514,7 @@ export class SyncFolder {
       this.allowMassDeletion.clear();
       this.heldDeletions.clear();
 
-      this.replaceIssues(cycleIssues);
+      this.settleIssues(cycleIssues);
       this.update({ phase: 'idle', message: null, progress: null, lastCheckedAt: Date.now() });
     } catch (err) {
       await this.flushBaseline().catch(() => {});
@@ -491,7 +528,9 @@ export class SyncFolder {
       if (err instanceof RcloneError && err.isConnectivity) {
         this.update({ phase: 'offline', message: err.message, progress: null });
       } else {
-        this.update({ phase: 'error', message: errorText(err), progress: null });
+        const message = errorText(err);
+        this.reportProblem('error', '', message);
+        this.update({ phase: 'error', message, progress: null });
       }
     }
   }
@@ -583,15 +622,13 @@ export class SyncFolder {
   }
 
   /** Apply a plan for `scope`: issues elsewhere stay as they are. */
-  private async runNarrowCycle(scope: string[], actions: PlanAction[], info: RemoteFsInfo, now: number): Promise<void> {
+  private async runNarrowCycle(scope: string[], actions: PlanAction[], info: RemoteFsInfo): Promise<void> {
     const cycleIssues = new Map<string, SyncIssue>();
     for (const [id, issue] of this.issues) {
       if (issue.kind === 'mass-deletion' || !scope.some((p) => isWithin(issue.path, p))) cycleIssues.set(id, issue);
     }
-    const pushError = (path: string, message: string) =>
-      this.addIssue({ id: errorIssueId(path, message), kind: 'error', path, message, detectedAt: now }, cycleIssues);
-    await this.execute(actions, info, cycleIssues, pushError);
-    this.replaceIssues(cycleIssues);
+    await this.execute(actions, info, cycleIssues, (path, err) => this.addError(path, err, cycleIssues));
+    this.settleIssues(cycleIssues);
     this.update({ phase: 'idle', message: null, progress: null });
   }
 
@@ -613,7 +650,7 @@ export class SyncFolder {
     actions: PlanAction[],
     info: RemoteFsInfo,
     issues: Map<string, SyncIssue>,
-    pushError: (path: string, message: string) => void,
+    pushError: (path: string, err: unknown) => void,
   ): Promise<void> {
     const signal = this.signal;
     const group = `alto-folder-${this.id}`;
@@ -664,7 +701,7 @@ export class SyncFolder {
         if (isTransient(err)) {
           this.needsResync = true;
         } else {
-          pushError(path, errorText(err));
+          pushError(path, err);
         }
       } finally {
         end(path);
@@ -714,6 +751,7 @@ export class SyncFolder {
             return;
           }
           await this.deleteFile(a.side, a.path);
+          this.report(`delete-${a.side}`, a.path);
           await this.deps.rclone.mkdir(this.fs(a.side), a.path, { signal });
           const [l, r] = await Promise.all([this.statSide('local', a.path), this.statSide('remote', a.path)]);
           if (l?.isDir && r?.isDir) this.setBaseline(a.path, baselineEntry(l, r));
@@ -780,6 +818,7 @@ export class SyncFolder {
               a.path,
               a.from === 'local' ? baselineEntry(a.source, after) : baselineEntry(after, a.source),
             );
+            this.report(a.from === 'local' ? 'upload' : 'download', a.path, { size: a.source.size });
           }),
         );
       }
@@ -804,6 +843,7 @@ export class SyncFolder {
             }
             await this.deleteFile(a.side, a.path);
             this.setBaseline(a.path, null);
+            this.report(`delete-${a.side}`, a.path);
           }),
         );
       }
@@ -835,6 +875,7 @@ export class SyncFolder {
           }
           await this.deleteTree(a.side, a.path, current);
           forget();
+          this.report(`delete-${a.side}`, a.path, { items: a.contents?.length ?? 0 });
         });
       }
       await this.flushBaseline();
@@ -855,6 +896,7 @@ export class SyncFolder {
           const after = await this.statSide(a.side, a.path);
           if (!after) throw new Error("The copied file couldn't be found afterwards.");
           this.setBaseline(a.path, from === 'local' ? baselineEntry(a.source, after) : baselineEntry(after, a.source));
+          this.report(from === 'local' ? 'upload' : 'download', a.path, { size: a.source.size });
         });
       }
       await this.flushBaseline();
@@ -1002,6 +1044,8 @@ export class SyncFolder {
 
       await this.flushBaseline();
       this.issues.delete(conflictIssueId(path));
+      this.reported?.delete(`conflict:${path}`);
+      this.report('resolve', path, { detail: result.outcome === 'resolved' ? choice : result.outcome });
       this.needsResync = true;
       this.update({});
       return result;

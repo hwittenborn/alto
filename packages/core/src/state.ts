@@ -62,6 +62,8 @@ export interface AltoState {
   /** Why syncing is held off ("Waiting for Wi-Fi"), or null. */
   held: string | null;
   overall: OverallStatus;
+  /** Changes when something is added to the history (see `getHistory`). */
+  history: number;
 }
 
 export interface ActionError {
@@ -109,6 +111,7 @@ export const ALTO_API_METHODS = [
   'resolveMassDeletion',
   'syncNow',
   'syncRemote',
+  'getHistory',
 ] as const satisfies ReadonlyArray<keyof Alto>;
 
 export type AltoApiMethod = (typeof ALTO_API_METHODS)[number];
@@ -127,5 +130,6 @@ export function initialState(homeDir = '', hostName = ''): AltoState {
     logins: [],
     held: null,
     overall: { kind: 'loading', issues: 0, message: '', lastCheckedAt: null },
+    history: 0,
   };
 }

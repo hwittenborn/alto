@@ -1,4 +1,4 @@
-import { type SqliteDatabase, SqliteStorage } from '@alto/sqlite';
+import { type SqliteDatabase, SqliteHistory, SqliteStorage, type SqliteStorageOptions } from '@alto/sqlite';
 import { openDatabaseSync, type SQLiteBindParams, type SQLiteStatement } from 'expo-sqlite';
 
 /** Presents expo-sqlite as the better-sqlite3 interface Kysely expects. */
@@ -32,5 +32,7 @@ function expoSqliteDatabase(name: string): SqliteDatabase {
   };
 }
 
-export const openStorage = () =>
-  new SqliteStorage({ name: 'alto.db', open: async () => expoSqliteDatabase('alto.db') });
+const database = (name: string): SqliteStorageOptions => ({ name, open: async () => expoSqliteDatabase(name) });
+
+export const openStorage = () => new SqliteStorage(database('alto.db'));
+export const openHistory = () => new SqliteHistory(database('history.db'));

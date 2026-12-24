@@ -4,6 +4,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { overallStatus } from './describe.ts';
 import { EXCLUSION_FILE_NAME, parseExclusionFile, serializeExclusionFile } from './exclusions.ts';
 
+import { History, type HistoryEntry, type HistoryQuery, type HistoryStorage } from './history.ts';
 import { baseName, formatLocalPath, isWithin, joinPath, normalizeLocalPath, normalizeRemotePath } from './paths.ts';
 import type { Platform } from './platform.ts';
 import {
@@ -35,7 +36,10 @@ import type { ConflictChoice, ConflictResolution } from './sync/folder.ts';
 import type { ItemState, Side } from './sync/types.ts';
 import { validateLoginForm } from './validation.ts';
 
-export type AltoOptions = Omit<SyncEngineOptions, 'onChange'>;
+export type AltoOptions = Omit<SyncEngineOptions, 'onChange' | 'history'> & {
+  /** Where to keep what was synced. Without it, there's no history. */
+  history?: HistoryStorage;
+};
 
 /** Everything a UI needs: commands plus an observable state store. */
 export interface AltoClient extends AltoApi {
@@ -76,6 +80,7 @@ export class Alto {
   private readonly rclone: RcloneClient;
   private readonly storage: AltoStorage;
   private readonly platform: Platform;
+  private readonly history: History;
   private config: AltoConfig = emptyConfig();
   private remoteConfigs = new Map<string, Record<string, string>>();
   private usage = new Map<string, RemoteView['usage']>();
@@ -90,7 +95,12 @@ export class Alto {
     this.store = createStore<AltoState>(() =>
       initialState(options.platform.localFs.homeDir, options.platform.hostName),
     );
-    this.engine = new SyncEngine({ ...options, onChange: () => this.scheduleNotify() });
+    this.history = new History(
+      options.history,
+      (message) => this.log('warn', message),
+      () => this.setState({ history: this.store.getState().history + 1 }),
+    );
+    this.engine = new SyncEngine({ ...options, history: this.history, onChange: () => this.scheduleNotify() });
   }
 
   private log(level: 'debug' | 'info' | 'warn' | 'error', message: string, ...data: unknown[]) {
@@ -139,6 +149,7 @@ export class Alto {
 
   async stop(): Promise<void> {
     await this.engine.stop();
+    await this.history.flush();
     for (const login of this.logins.values()) login.abort.abort();
   }
 
@@ -574,5 +585,10 @@ export class Alto {
   /** Sync every folder of one remote. */
   async syncRemote(name: string): Promise<void> {
     this.engine.syncAll(name);
+  }
+
+  /** What was synced, newest first. Folders that are no longer synced keep theirs: that's when files are missed. */
+  async getHistory(query: HistoryQuery): Promise<HistoryEntry[]> {
+    return this.history.page(query);
   }
 }

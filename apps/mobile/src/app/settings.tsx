@@ -1,6 +1,8 @@
 import { ListItem } from '@expo/ui';
-import { Switch } from '@expo/ui/jetpack-compose';
+import { Icon, Switch } from '@expo/ui/jetpack-compose';
+import history from '@expo/material-symbols/history.xml';
 import { useAltoState } from '@alto/react';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Linking } from 'react-native';
 import { Screen, SectionHeader } from '../components/Screen';
@@ -31,6 +33,7 @@ function UpdateRow() {
 }
 
 export default function SettingsPage() {
+  const router = useRouter();
   const [settings, setSettings] = useState<Settings>(() => native.getSettings());
   const rcloneVersion = useAltoState((s) => s.rcloneVersion);
   const toggle = (name: keyof Settings) => (
@@ -44,6 +47,13 @@ export default function SettingsPage() {
   );
   return (
     <Screen title="Settings" back>
+      <ListItem
+        leading={<Icon source={history} />}
+        supportingText="What was synced in the last 30 days"
+        onPress={() => router.push('/history')}
+      >
+        History
+      </ListItem>
       <SectionHeader>When to sync</SectionHeader>
       <ListItem supportingText="Otherwise, Alto only syncs on Wi-Fi" trailing={toggle('mobileData')}>
         Use mobile data

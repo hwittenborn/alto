@@ -90,7 +90,8 @@ Each sync cycle:
 4. Executes the plan, checking right before each overwrite or deletion that the item hasn't changed since it was
    listed.
 
-The last synced state is stored in SQLite. A full cycle runs every 30 seconds and on demand. Local changes reported by
+The last synced state is stored in SQLite (`alto.db`). What happened to files goes in `history.db` beside it, for the
+History page: it can be deleted at any time. A full cycle runs every 30 seconds and on demand. Local changes reported by
 the file watcher are synced half a second after they stop, comparing only the changed paths.
 
 ## Adding a provider

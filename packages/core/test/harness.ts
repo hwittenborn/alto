@@ -19,7 +19,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { Alto, MemoryStorage, type ProviderId, type ProviderValues, type SyncFolder } from '../src/index.ts';
-import { NodeLocalFs, RcloneDaemon } from '../../node/src/index.ts';
+import { NodeLocalFs, RcloneDaemon, SqliteHistory } from '../../node/src/index.ts';
 
 export const RCLONE = process.env.RCLONE ?? 'rclone';
 
@@ -143,6 +143,7 @@ export class TestClient {
     const alto = new Alto({
       rclone: daemon.client,
       storage: new MemoryStorage(),
+      history: new SqliteHistory(':memory:'),
       platform: { localFs, hostName: name, openAuthUrl: () => {} },
     });
     await alto.setHeld('Synced by hand');

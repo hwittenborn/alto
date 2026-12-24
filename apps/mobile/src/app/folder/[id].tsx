@@ -19,6 +19,7 @@ import { Button, Icon, Switch, Text, TextButton } from '@expo/ui/jetpack-compose
 import { fillMaxWidth, padding } from '@expo/ui/jetpack-compose/modifiers';
 import chevronRight from '@expo/material-symbols/chevron_right.xml';
 import deleteIcon from '@expo/material-symbols/delete.xml';
+import history from '@expo/material-symbols/history.xml';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { Alert } from 'react-native';
@@ -73,6 +74,12 @@ function FolderDetails({ folder }: { folder: FolderView }) {
       >
         <Text>Sync now</Text>
       </Button>
+      <ListItem
+        leading={<Icon source={history} />}
+        onPress={() => router.push({ pathname: '/history', params: { folderId: folder.id } })}
+      >
+        History
+      </ListItem>
       {issues.length > 0 && <SectionHeader>Needs your attention</SectionHeader>}
       {issues.map((issue) => {
         const { title, subtitle } = describeIssue(issue, folder, home, 'phone');

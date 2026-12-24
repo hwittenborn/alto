@@ -5,10 +5,11 @@ import {
   AttentionTracker,
   type AttentionNotice,
   dispatchAltoCall,
+  type HistoryStorage,
   initialState,
   RcloneClient,
 } from '@alto/core';
-import { NodeLocalFs, RcloneDaemon, SqliteStorage } from '@alto/node';
+import { NodeLocalFs, RcloneDaemon, SqliteHistory, SqliteStorage } from '@alto/node';
 import { app, BrowserWindow, dialog, Notification, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { copyFile, rm } from 'node:fs/promises';
@@ -38,6 +39,7 @@ let mainWindow: BrowserWindow | null = null;
 let alto: Alto | null = null;
 let daemon: RcloneDaemon | null = null;
 let storage: SqliteStorage | null = null;
+let history: SqliteHistory | null = null;
 let tray: AltoTray | null = null;
 let quitting = false;
 let startupError: string | null = null;
@@ -236,7 +238,7 @@ function showNotice(notice: AttentionNotice): void {
   notification.show();
 }
 
-async function startAlto(binary: string, storage: AltoStorage): Promise<void> {
+async function startAlto(binary: string, storage: AltoStorage, history: HistoryStorage): Promise<void> {
   const dir = configDir();
   try {
     daemon = await RcloneDaemon.start({
@@ -258,6 +260,7 @@ async function startAlto(binary: string, storage: AltoStorage): Promise<void> {
   alto = new Alto({
     rclone,
     storage,
+    history,
     platform: {
       localFs,
       hostName: hostname(),
@@ -306,9 +309,10 @@ app.on('ready', async () => {
   registerIpc();
   tray = new AltoTray({ open: showWindow, syncNow: () => void alto?.syncNow(), quit });
   storage = new SqliteStorage(path.join(configDir(), 'alto.db'));
+  history = new SqliteHistory(path.join(configDir(), 'history.db'));
   createWindow();
   try {
-    await startAlto(rclonePath, storage);
+    await startAlto(rclonePath, storage, history);
   } catch (err) {
     startupError = String((err as Error)?.message ?? err);
     alto?.store.setState({ error: startupError });
@@ -330,6 +334,7 @@ app.on('before-quit', (event) => {
       await alto?.stop();
       await daemon?.stop();
       await storage?.close();
+      await history?.close();
       tray?.destroy();
     } finally {
       cleanedUp = true;

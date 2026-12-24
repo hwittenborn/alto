@@ -28,6 +28,7 @@ import { AboutDialog, PreferencesDialog } from './components/AppDialogs';
 import { ErrorDialog } from './components/ErrorDialog';
 import { FolderList } from './components/FolderList';
 import { FolderPage } from './components/FolderPage';
+import { HistoryDialog } from './components/HistoryDialog';
 import { LoginDialog, LoginPage } from './components/LoginDialog';
 import { buildMainMenu, Sidebar } from './components/Sidebar';
 import { host, ToastProvider, useRetained, useToast } from './ui';
@@ -287,9 +288,18 @@ interface ContentProps {
   /** Narrows or widens the sidebar, at the start of the header bars. */
   sidebarButton: ReactNode;
   onAddFolder(): void;
+  onHistory(folder: FolderView): void;
 }
 
-function RemoteContent({ remoteName, stack, setStack, collapsed, sidebarButton, onAddFolder }: ContentProps) {
+function RemoteContent({
+  remoteName,
+  stack,
+  setStack,
+  collapsed,
+  sidebarButton,
+  onAddFolder,
+  onHistory,
+}: ContentProps) {
   const alto = useAlto();
   const remote = useRemote(remoteName);
   const folders = useAltoState((s) => s.folders.filter((f) => f.remote === remoteName).map((f) => f.id));
@@ -350,6 +360,7 @@ function RemoteContent({ remoteName, stack, setStack, collapsed, sidebarButton, 
           remoteName={remoteName}
           collapsed={collapsed}
           sidebarButton={sidebarButton}
+          onHistory={onHistory}
           onStopSyncing={setStopping}
         />
       ),
@@ -412,12 +423,14 @@ function FolderPageView({
   remoteName,
   collapsed,
   sidebarButton,
+  onHistory,
   onStopSyncing,
 }: {
   id: string;
   remoteName: string;
   collapsed: boolean;
   sidebarButton: ReactNode;
+  onHistory(folder: FolderView): void;
   onStopSyncing(folder: FolderView): void;
 }) {
   const alto = useAlto();
@@ -427,6 +440,7 @@ function FolderPageView({
   const menu: GtkMenuModel = [
     [
       { label: 'Open Folder', onActivate: () => void host.openPath(folder.localPath) },
+      { label: 'History', onActivate: () => onHistory(folder) },
       {
         label: folder.paused ? 'Resume Syncing' : 'Pause Syncing',
         onActivate: () => void alto.setFolderPaused(folder.id, !folder.paused),
@@ -485,7 +499,12 @@ function Shell() {
     );
   const sidebarMoving = useSidebarMotion(railed, splitViewRef, fullSidebarWidth);
   const [showContent, setShowContent] = useState(false);
-  const [dialog, setDialog] = useState<'login' | 'add-folder' | 'about' | 'preferences' | null>(null);
+  const [dialog, setDialog] = useState<'login' | 'add-folder' | 'history' | 'about' | 'preferences' | null>(null);
+  const [historyOf, setHistoryOf] = useState<FolderView | null>(null);
+  const showHistory = useCallback((folder: FolderView | null) => {
+    setHistoryOf(folder);
+    setDialog('history');
+  }, []);
 
   // Keep a valid selection.
   useEffect(() => {
@@ -559,11 +578,12 @@ function Shell() {
   const mainMenu = useMemo(
     () =>
       buildMainMenu({
+        onHistory: () => showHistory(null),
         onPreferences: () => setDialog('preferences'),
         onAbout: () => setDialog('about'),
         onQuit: host.quit,
       }),
-    [],
+    [showHistory],
   );
 
   if (error) {
@@ -615,6 +635,7 @@ function Shell() {
         collapsed={collapsed}
         sidebarButton={sidebarButton}
         onAddFolder={() => setDialog('add-folder')}
+        onHistory={showHistory}
       />
     );
 
@@ -646,6 +667,7 @@ function Shell() {
                   width={sidebarMoving ? sidebarMoving.full : undefined}
                   onSelect={select}
                   onAddAccount={() => setDialog('login')}
+                  onHistory={() => showHistory(null)}
                   onPreferences={() => setDialog('preferences')}
                   onAbout={() => setDialog('about')}
                   onQuit={host.quit}
@@ -675,6 +697,7 @@ function Shell() {
           }}
         />
       )}
+      <HistoryDialog folder={historyOf} visible={dialog === 'history'} onClosed={() => setDialog(null)} />
       <AboutDialog visible={dialog === 'about'} onClosed={() => setDialog(null)} />
       <PreferencesDialog visible={dialog === 'preferences'} onClosed={() => setDialog(null)} />
       <Arm64Notice />
