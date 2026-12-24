@@ -21,10 +21,15 @@ import {
   type SideSnapshot,
 } from './types.ts';
 
+/**
+ * What a folder shows. Checking for changes happens all the time, so it isn't
+ * shown: the folder stays as the last cycle left it until there's something to
+ * sync. `checking` is only for a folder that was just resumed, until it has
+ * been looked at.
+ */
 export type FolderPhase = 'idle' | 'checking' | 'syncing' | 'offline' | 'error' | 'paused';
 
-export type TransferOp =
-  'upload' | 'download' | 'delete-local' | 'delete-remote' | 'mkdir-local' | 'mkdir-remote' | 'verify';
+export type TransferOp = 'upload' | 'download' | 'delete-local' | 'delete-remote' | 'mkdir-local' | 'mkdir-remote';
 
 export interface FolderProgress {
   done: number;
@@ -135,9 +140,6 @@ function deletionsOn(actions: PlanAction[], side: Side): DeletedItem[] {
     .filter((a): a is Extract<PlanAction, { type: 'delete' }> => a.type === 'delete' && a.side === side)
     .flatMap((a) => [a, ...(a.contents ?? [])]);
 }
-
-/** Checks over sooner than this (in ms) aren't shown: most find nothing, and would only flicker. */
-const SHOW_CHECK_AFTER = 1000;
 
 /** Transient failures that resolve themselves on the next cycle; not worth showing. */
 function isTransient(err: unknown): boolean {
@@ -345,16 +347,9 @@ export class SyncFolder {
   private async runCycle(scope?: string[]): Promise<void> {
     if (this.destroyed || this.record.paused) return;
     this.cycleRunning = true;
-    const { signal } = this;
-    const showCheck = setTimeout(() => {
-      if (!signal.aborted && this.runtime.phase !== 'syncing') {
-        this.update({ phase: 'checking', message: null, progress: null });
-      }
-    }, SHOW_CHECK_AFTER);
     try {
       await this.cycle(scope);
     } finally {
-      clearTimeout(showCheck);
       this.cycleRunning = false;
     }
   }
@@ -617,7 +612,8 @@ export class SyncFolder {
   ): Promise<void> {
     const signal = this.signal;
     const group = `alto-folder-${this.id}`;
-    const transfers = actions.filter((a) => ['mkdir', 'copy', 'delete', 'verify', 'replace'].includes(a.type));
+    // Not `verify`: comparing contents is still checking, and an unresolved conflict is compared in every cycle.
+    const transfers = actions.filter((a) => ['mkdir', 'copy', 'delete', 'replace'].includes(a.type));
     const progress: FolderProgress = {
       done: 0,
       total: transfers.length,
@@ -654,9 +650,8 @@ export class SyncFolder {
     }, 1000);
 
     const queue = new PQueue({ concurrency: Math.max(1, this.deps.concurrency) });
-    const guarded = async (path: string, op: TransferOp, fn: () => Promise<void>) => {
+    const attempt = async (path: string, fn: () => Promise<void>) => {
       if (signal.aborted) return;
-      begin(op, path);
       try {
         await fn();
       } catch (err) {
@@ -666,9 +661,13 @@ export class SyncFolder {
         } else {
           pushError(path, errorText(err));
         }
-      } finally {
-        end(path);
       }
+    };
+    const guarded = async (path: string, op: TransferOp, fn: () => Promise<void>) => {
+      if (signal.aborted) return;
+      begin(op, path);
+      await attempt(path, fn);
+      end(path);
     };
 
     try {
@@ -726,7 +725,7 @@ export class SyncFolder {
       for (const a of actions) {
         if (a.type !== 'verify') continue;
         void queue.add(() =>
-          guarded(a.path, 'verify', async () => {
+          attempt(a.path, async () => {
             const same = await this.sameContents(a.path, info);
             if (same) {
               this.setBaseline(a.path, baselineEntry(a.local, a.remote));

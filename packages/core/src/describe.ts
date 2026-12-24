@@ -16,6 +16,7 @@ export function folderStatusIcon(folder: FolderView): StatusIcon {
   const { phase, issues, lastCheckedAt } = folder.runtime;
   switch (phase) {
     case 'checking':
+      return 'awaiting';
     case 'syncing':
       return 'syncing';
     case 'offline':
@@ -40,7 +41,6 @@ const opLabel: Record<TransferOp, (name: string | number) => string> = {
   'mkdir-local': (n) => (typeof n === 'string' ? `Creating '${n}'…` : `Creating ${n} folders…`),
   'mkdir-remote': (n) =>
     typeof n === 'string' ? `Creating '${n}' on the server…` : `Creating ${n} folders on the server…`,
-  verify: (n) => (typeof n === 'string' ? `Comparing '${n}'…` : `Comparing ${n} files…`),
 };
 
 /** One-line status for a folder ("Files are synced.", "Downloading 'a.txt'…"). */
@@ -94,8 +94,9 @@ export function activeProgress({ runtime: { phase, progress } }: FolderView): Fo
   return phase === 'syncing' && progress && progress.total > 0 ? progress : null;
 }
 
+/** Whether files are being synced. Only checking for changes doesn't count. */
 export function isBusy({ runtime: { phase } }: FolderView): boolean {
-  return phase === 'checking' || phase === 'syncing';
+  return phase === 'syncing';
 }
 
 /** How many things in these folders need the user, paused folders included. */
@@ -112,11 +113,11 @@ function folderName(folder: FolderView): string {
  * Alto's status across all folders, for the tray. The first of these that
  * applies:
  *
- * 1. `syncing`: a folder is being checked or synced.
+ * 1. `syncing`: files are being synced, not only checked for changes.
  * 2. `paused`: every folder is paused.
  * 3. `warning`: something needs the user (an issue), or a folder can't sync.
  * 4. `offline`: a folder can't reach its server.
- * 5. `loading`: a folder hasn't been checked yet.
+ * 5. `loading`: a folder hasn't been checked yet, or not since it was resumed.
  * 6. `done`: everything was in sync at the last checks.
  *
  * Paused folders only count for 2.
@@ -143,7 +144,8 @@ export function overallStatus(folders: FolderView[]): OverallStatus {
   const offline = [...new Set(active.filter((f) => f.runtime.phase === 'offline').map((f) => f.remote))];
   if (offline.length === 1) return status('offline', `Unable to connect to '${offline[0]}'.`);
   if (offline.length > 1) return status('offline', `Unable to connect to ${offline.length} servers.`);
-  if (lastCheckedAt === null) return status('loading', 'Awaiting sync checks…');
+  if (lastCheckedAt === null || active.some((f) => f.runtime.phase === 'checking'))
+    return status('loading', 'Awaiting sync checks…');
   return status('done', 'All files are synced.');
 }
 

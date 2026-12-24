@@ -35,7 +35,8 @@ describe('overallStatus', () => {
   it('names the folder being synced, or counts them', () => {
     const docs = folder({ phase: 'syncing' }, { localPath: '/home/me/Documents' });
     expect(overallStatus([docs, folder({})]).message).toBe("Syncing 'Documents'…");
-    expect(overallStatus([docs, folder({ phase: 'checking' })]).message).toBe('Syncing 2 folders…');
+    expect(overallStatus([docs, folder({ phase: 'syncing' })]).message).toBe('Syncing 2 folders…');
+    expect(overallStatus([docs, folder({ phase: 'checking' })]).message).toBe("Syncing 'Documents'…");
   });
 
   it('is paused when every folder is, and leaves paused folders out otherwise', () => {
@@ -44,8 +45,8 @@ describe('overallStatus', () => {
       kind: 'done',
       lastCheckedAt: 9,
     });
-    // Resuming checks the folder right away: the tray shows it syncing, not paused or synced.
-    expect(overallStatus([folder({ phase: 'checking', lastCheckedAt: 1 })]).kind).toBe('syncing');
+    // Resuming checks the folder right away: until that's done, it's not paused, synced or syncing.
+    expect(overallStatus([folder({ phase: 'checking', lastCheckedAt: 1 })]).kind).toBe('loading');
   });
 
   it('is offline when any folder can’t reach its server', () => {
