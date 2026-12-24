@@ -6,6 +6,7 @@ export function createNotices(): (state: AltoState) => void {
   const attention = new AttentionTracker();
   const folders = new Set<string>();
   const accounts = new Set<string>();
+  const setups = new Set<string>();
 
   return (state) => {
     for (const { folderId, kind, title, body } of attention.update(state)) {
@@ -32,6 +33,21 @@ export function createNotices(): (state: AltoState) => void {
       if (!mine.every((f) => f.runtime.phase === 'idle' || f.runtime.phase === 'paused')) continue;
       native.cancelNotice(`account:${remote}`);
       accounts.delete(remote);
+    }
+
+    const waiting = state.remotes.filter((r) => r.needsGoogleProject).map((r) => r.name);
+    for (const remote of waiting) {
+      // Without folders, it's asked for when adding one.
+      if (setups.has(remote) || !state.folders.some((f) => f.remote === remote)) continue;
+      const url = `alto:///google-setup?remote=${encodeURIComponent(remote)}`;
+      const body = 'Its folders aren’t being synced until it’s done.';
+      native.showNotice(`setup:${remote}`, 'sign-in', `${remote} needs a one-time setup`, body, url);
+      setups.add(remote);
+    }
+    for (const remote of setups) {
+      if (waiting.includes(remote)) continue;
+      native.cancelNotice(`setup:${remote}`);
+      setups.delete(remote);
     }
   };
 }

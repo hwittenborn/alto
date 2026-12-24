@@ -156,13 +156,11 @@ describe('Google Drive accounts', () => {
     project,
     folders = true,
     about = () => ({ total: 100 }),
-    requireGoogleProject,
   }: {
     remote?: Record<string, string> | (() => Record<string, string>);
     project?: string;
     folders?: boolean;
     about?: () => unknown;
-    requireGoogleProject?: boolean;
   } = {}) {
     const storage = new MemoryStorage();
     await storage.saveConfig({
@@ -191,7 +189,6 @@ describe('Google Drive accounts', () => {
       rclone: client,
       storage,
       platform,
-      requireGoogleProject,
       googleProjectWait: { timeout: 60, interval: 10 },
     });
     await alto.setHeld('Synced by hand');
@@ -225,14 +222,6 @@ describe('Google Drive accounts', () => {
 
     const added = await alto.addFolder({ remote: 'Drive', localPath: '/home/me/Music', remotePath: 'Music' });
     expect(added).toMatchObject({ ok: false, error: { code: 'google-project' } });
-  });
-
-  it('sync without one in apps that have no setup for it', async () => {
-    const { drive, abouts } = await setup({ requireGoogleProject: false });
-    await alto.start();
-    expect(drive().needsGoogleProject).toBe(false);
-    expect(alto.engine.get('docs')).toBeDefined();
-    expect(abouts().map(projectOf)).toEqual([undefined]);
   });
 
   it('use the project once Google accepts it', async () => {

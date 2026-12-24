@@ -74,6 +74,13 @@ class AltoModule : Module() {
       }
     }
 
+    AsyncFunction("readGoogleClientFile") { since: Double ->
+      Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        .listFiles { file -> file.name.matches(Regex("client_secret_.*\\.json")) && file.lastModified() > since }
+        ?.maxByOrNull { it.lastModified() }
+        ?.readText()
+    }
+
     Function("watch") { path: String ->
       synchronized(watchers) {
         val id = nextWatcher++

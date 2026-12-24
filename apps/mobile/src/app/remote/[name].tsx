@@ -102,6 +102,15 @@ export default function RemotePage() {
     >
       <Provider remote={remote} />
 
+      {remote.needsGoogleProject && (
+        <Panel
+          onClick={() => router.push({ pathname: '/google-setup', params: { remote: remote.name } })}
+          start={<StatusIcon status="warning" />}
+          title="Needs a one-time setup"
+          detail="Its folders don’t sync until it’s done. Tap to start."
+          detailLines={3}
+        />
+      )}
       {issues.map(({ folder, issue }, index) => {
         const { title, subtitle } = describeIssue(issue, folder, homeDir, 'phone');
         return (

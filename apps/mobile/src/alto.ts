@@ -100,8 +100,6 @@ function createAlto(): Alto {
   const alto = new Alto({
     rclone,
     storage: openStorage(),
-    // There's no screen for that setup here yet.
-    requireGoogleProject: false,
     platform: {
       localFs: phoneFs(),
       hostName: native.deviceName,

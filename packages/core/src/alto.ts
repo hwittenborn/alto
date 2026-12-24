@@ -42,8 +42,6 @@ import type { ItemState, Side } from './sync/types.ts';
 import { validateLoginForm } from './validation.ts';
 
 export interface AltoOptions extends Omit<SyncEngineOptions, 'onChange'> {
-  /** Whether Google Drive accounts wait for a project of the user's own. Default true. */
-  requireGoogleProject?: boolean;
   /** How long to wait for Google to make a new project usable, and how often to ask, in ms. */
   googleProjectWait?: { timeout: number; interval: number };
 }
@@ -95,7 +93,6 @@ export class Alto {
   private readonly logins = new Map<string, LoginView & { abort: AbortController }>();
   private notifyScheduled = false;
   private started = false;
-  private readonly requireGoogleProject: boolean;
   private readonly googleProjectWait: { timeout: number; interval: number };
   /** Remotes whose project Google doesn't accept any more, and since when. */
   private readonly refusedProjects = new Map<string, number>();
@@ -109,7 +106,6 @@ export class Alto {
     this.rclone = options.rclone;
     this.storage = options.storage;
     this.platform = options.platform;
-    this.requireGoogleProject = options.requireGoogleProject ?? true;
     this.googleProjectWait = options.googleProjectWait ?? { timeout: 120_000, interval: 5_000 };
     this.store = createStore<AltoState>(() =>
       initialState(options.platform.localFs.homeDir, options.platform.hostName),
@@ -277,7 +273,6 @@ export class Alto {
   private needsGoogleProject(name: string): boolean {
     const record = this.config.remotes.find((r) => r.name === name);
     return (
-      this.requireGoogleProject &&
       record?.provider === 'gdrive' &&
       (!record.googleProject || this.refusedProjects.has(name)) &&
       usesSharedGoogleClient(this.remoteConfigs.get(name) ?? {})

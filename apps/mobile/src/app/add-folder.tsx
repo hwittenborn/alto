@@ -1,5 +1,5 @@
 import { baseName, formatRemotePath, joinPath, parentPath, validateFolderName } from '@alto/core';
-import { useAction, useAlto, useHomeDir, useLoaded } from '@alto/react';
+import { useAction, useAlto, useHomeDir, useLoaded, useRemote } from '@alto/react';
 import { ListItem } from '@expo/ui';
 import { Button, Icon, Text, useMaterialColors } from '@expo/ui/jetpack-compose';
 import { fillMaxWidth, padding } from '@expo/ui/jetpack-compose/modifiers';
@@ -14,6 +14,7 @@ import { Loading } from '../components/Loading';
 import { NameDialog } from '../components/NameDialog';
 import { Screen } from '../components/Screen';
 import { requestNotifications, useFilesAccess } from '../permissions';
+import GoogleSetup from './google-setup';
 
 function PlaceRow({ icon, label, onClick }: { icon: typeof folderIcon; label: string; onClick(): void }) {
   return (
@@ -106,7 +107,8 @@ function FolderPicker({ remote }: { remote: string }) {
 
 export default function AddFolder() {
   const { remote } = useLocalSearchParams<{ remote: string }>();
-  if (useFilesAccess()) return <FolderPicker remote={remote} />;
+  const needsSetup = useRemote(remote)?.needsGoogleProject;
+  if (useFilesAccess()) return needsSetup ? <GoogleSetup /> : <FolderPicker remote={remote} />;
   return (
     <Screen title="Choose a folder to sync" back fill>
       <Intro {...filesIntro(folderIcon)} />
