@@ -13,7 +13,7 @@ const JUST_STARTED = 10_000;
 const STATUS_INTERVAL = 1000;
 /**
  * Android doesn't animate the progress bar in a notification, and rclone counts
- * large pieces at once (48 MB with Dropbox). So it goes there in steps: this
+ * large pieces at once (8 MB with Dropbox). So it goes there in steps: this
  * often, and by this much of what's left.
  */
 const PROGRESS_INTERVAL = 500;

@@ -52,6 +52,8 @@ object Rclone {
       "--cache-dir=${File(context.cacheDir, "rclone").path}",
       // Finished async jobs (e.g. OAuth logins) must stay queryable for a while.
       "--rc-job-expire-duration=10m",
+      // Progress moves by a chunk at a time, and seems stuck with Dropbox's default of 48 MB.
+      "--dropbox-chunk-size=8M",
       "--use-json-log",
       "--log-level=NOTICE",
     )

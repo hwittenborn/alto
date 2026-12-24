@@ -85,6 +85,8 @@ export class RcloneDaemon {
       `--config=${options.configPath}`,
       // Finished async jobs (e.g. OAuth logins) must stay queryable for a while.
       '--rc-job-expire-duration=10m',
+      // Progress moves by a chunk at a time, and seems stuck with Dropbox's default of 48 MB. Much smaller is slower.
+      '--dropbox-chunk-size=16M',
       '--use-json-log',
       '--log-level=NOTICE',
       ...(options.cacheDir ? [`--cache-dir=${options.cacheDir}`] : []),
