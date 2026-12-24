@@ -4,6 +4,7 @@ import { createWriteStream, mkdirSync, readFileSync, rmSync, writeFileSync } fro
 import { createServer } from 'node:net';
 import { dirname } from 'node:path';
 import { RcloneClient } from '@alto/core';
+import { rcFetch } from './rc-fetch.ts';
 
 export interface RcloneDaemonOptions {
   /** Path to the rclone binary. Default: `rclone` from PATH. */
@@ -115,7 +116,7 @@ export class RcloneDaemon {
       child.stderr?.pipe(log);
     }
 
-    const client = new RcloneClient({ url, user, pass });
+    const client = new RcloneClient({ url, user, pass, fetch: rcFetch });
     const daemon = new RcloneDaemon(child, client);
 
     const spawnError = new Promise<never>((_, reject) => {
