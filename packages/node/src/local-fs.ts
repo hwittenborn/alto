@@ -18,7 +18,8 @@ export interface NodeLocalFsOptions {
 /** `LocalFs` for Node.js and Electron. */
 export class NodeLocalFs implements LocalFs {
   readonly homeDir: string;
-  readonly trash?: (path: string) => Promise<void>;
+  /** Can change at any time: it's looked up for each deletion. */
+  trash?: (path: string) => Promise<void>;
   readonly watch?: (path: string, onChange: (relPath?: string) => void) => () => void;
 
   constructor(options: NodeLocalFsOptions = {}) {

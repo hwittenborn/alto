@@ -192,7 +192,7 @@ export function FolderPage({ folder }: { folder: FolderView }) {
             className="caption dim-label"
             wrap
             xalign={0}
-            label="Deleted local files are moved to the trash. Files changed on both sides are never overwritten without asking."
+            label="Deleted local files are moved to the trash, unless that's turned off in Preferences. Files changed on both sides are never overwritten without asking."
           />
         </AdwPreferencesGroup>
       </AdwPreferencesPage>

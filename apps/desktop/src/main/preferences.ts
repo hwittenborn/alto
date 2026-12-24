@@ -2,16 +2,17 @@ import { app } from 'electron';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import type { Settings } from '@/ipc-shared';
 import { assetPath, configDir } from './paths';
 
-interface Preferences {
+interface Preferences extends Settings {
   /** The "still running in the background" notice was shown once. */
   backgroundNoticeShown: boolean;
   /** The notice about the ARM64 build being in beta was closed. */
   arm64NoticeShown: boolean;
 }
 
-const DEFAULTS: Preferences = { backgroundNoticeShown: false, arm64NoticeShown: false };
+const DEFAULTS: Preferences = { backgroundNoticeShown: false, arm64NoticeShown: false, useTrash: true };
 
 const file = () => path.join(configDir(), 'preferences.json');
 

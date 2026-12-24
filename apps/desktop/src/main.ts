@@ -39,6 +39,7 @@ let alto: Alto | null = null;
 let daemon: RcloneDaemon | null = null;
 let storage: SqliteStorage | null = null;
 let tray: AltoTray | null = null;
+const localFs = new NodeLocalFs();
 let quitting = false;
 let startupError: string | null = null;
 /** The rclone binary Alto runs: `$ALTO_RCLONE`, or the one bundled with it. */
@@ -52,6 +53,11 @@ function currentState(): AltoState | null {
   if (!alto) return null;
   const state = alto.store.getState();
   return startupError ? { ...state, error: startupError } : state;
+}
+
+// The desktop's own trash (GIO, Finder, the Recycle Bin), like GTK apps get from g_file_trash.
+function applyTrash(): void {
+  localFs.trash = loadPreferences().useTrash ? (p) => shell.trashItem(p) : undefined;
 }
 
 function showWindow(): void {
@@ -217,7 +223,12 @@ function registerIpc(): void {
     autostart: isAutostartEnabled(),
     rclonePath,
     showArm64Notice: process.platform === 'linux' && process.arch === 'arm64' && !loadPreferences().arm64NoticeShown,
+    settings: loadPreferences(),
   }));
+  ipc.on('app:set-setting', (_e, name, value) => {
+    savePreferences({ ...loadPreferences(), [name]: value });
+    applyTrash();
+  });
   ipc.on('app:arm64-notice-shown', () => savePreferences({ ...loadPreferences(), arm64NoticeShown: true }));
   ipc.handle('app:set-autostart', async (_e, enabled) => setAutostart(enabled));
 }
@@ -250,8 +261,7 @@ async function startAlto(binary: string, storage: AltoStorage): Promise<void> {
     startupError = String((err as Error).message ?? err);
   }
 
-  // The desktop's own trash (GIO, Finder, the Recycle Bin), like GTK apps get from g_file_trash.
-  const localFs = new NodeLocalFs({ trash: (p) => shell.trashItem(p) });
+  applyTrash();
   // Without rclone, a client that always fails keeps the UI able to show the error.
   const rclone = daemon?.client ?? new RcloneClient({ url: 'http://127.0.0.1:1/' });
 
