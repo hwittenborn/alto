@@ -5,6 +5,8 @@ import {
   type ConflictChoice,
   type ConflictResolution,
   getProvider,
+  type HistoryEntry,
+  type HistoryFilter,
   type ProviderField,
   type ProviderFieldId,
   type ProviderId,
@@ -144,6 +146,51 @@ export function useExclusions(folderId: string) {
     reload();
   };
   return { patterns, change };
+}
+
+/** Entries loaded at a time. */
+const HISTORY_PAGE = 100;
+
+/** What was synced, newest first, kept up to date: of one folder or all of them. Null until it's read. */
+export function useHistory(folderId: string | undefined, filter: HistoryFilter | undefined, search: string) {
+  const alto = useAlto();
+  const version = useAltoState((s) => s.history);
+  const [list, setList] = useState<{ query: string; entries: HistoryEntry[]; more: boolean } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const query = JSON.stringify([folderId, filter, search]);
+  const load = (before?: number) => alto.getHistory({ folderId, filter, search, before, limit: HISTORY_PAGE });
+
+  useEffect(() => {
+    let left = false;
+    load().then(
+      (newest) => {
+        if (left) return;
+        setFailure(null);
+        setList((current) => {
+          // Keep the older entries that were loaded, unless there's a gap before them.
+          const last = newest.at(-1)?.id;
+          const at = current?.query === query ? current.entries.findIndex((e) => e.id === last) : -1;
+          if (!current || at < 0) return { query, entries: newest, more: newest.length === HISTORY_PAGE };
+          return { ...current, entries: [...newest, ...current.entries.slice(at + 1)] };
+        });
+      },
+      (err: Error) => !left && setFailure(err.message),
+    );
+    return () => {
+      left = true;
+    };
+  }, [alto, query, version]);
+
+  const loadMore = async () => {
+    const last = list?.entries.at(-1)?.id;
+    const older = await load(last);
+    setList((current) =>
+      current?.query === query && current.entries.at(-1)?.id === last
+        ? { query, entries: [...current.entries, ...older], more: older.length === HISTORY_PAGE }
+        : current,
+    );
+  };
+  return { entries: list?.entries ?? null, failure, loadMore: list?.more ? loadMore : null };
 }
 
 /** Settling a conflict. `onSettled` gets the user's choice, or null if it had settled itself. */

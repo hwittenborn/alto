@@ -3,6 +3,7 @@
  * turn engine state into human readable text.
  */
 
+import type { HistoryEntry, HistoryFilter, HistoryResolution } from './history.ts';
 import { baseName, formatLocalPath, formatRemotePath } from './paths.ts';
 import type { FolderView, OverallStatus, RemoteView } from './state.ts';
 import type { FolderProgress, TransferOp } from './sync/folder.ts';
@@ -235,6 +236,73 @@ export function issueQuestion(issue: SyncIssue, device = 'computer'): { title: s
       };
     }
   }
+}
+
+/** The filters for history, in the order they're shown. */
+export const HISTORY_FILTER_LABELS: Array<[filter: HistoryFilter | 'all', label: string]> = [
+  ['all', 'All'],
+  ['deletions', 'Deletions'],
+  ['conflicts', 'Conflicts'],
+  ['errors', 'Errors'],
+];
+
+/** What happened to the item of a history entry. */
+export function historyText({ kind, path, size, items, detail }: HistoryEntry, device = 'computer'): string {
+  const ofSize = size === undefined ? '' : ` · ${formatBytes(size)}`;
+  const inside = items ? ` · ${items} ${items === 1 ? 'item' : 'items'} inside` : '';
+  switch (kind) {
+    case 'upload':
+      return `Uploaded${ofSize}`;
+    case 'download':
+      return `Downloaded${ofSize}`;
+    case 'delete-local':
+      return `Deleted on the server, then on this ${device}${inside}`;
+    case 'delete-remote':
+      return `Deleted on this ${device}, then on the server${inside}`;
+    case 'conflict':
+      return conflictText(detail as ConflictReason, baseName(path));
+    case 'resolve': {
+      const how: Record<HistoryResolution, string> = {
+        local: `kept the version from this ${device}`,
+        remote: 'kept the version from the server',
+        both: 'kept both versions',
+        gone: 'it was deleted on both sides',
+        'local-only': `it was only left on this ${device}`,
+        'remote-only': 'it was only left on the server',
+      };
+      return `Conflict resolved: ${how[detail as HistoryResolution]}`;
+    }
+    case 'error':
+      return detail ?? '';
+  }
+}
+
+/** History entries by day, each with its heading: "Today", "Yesterday", "Monday, March 2". */
+export function historyDays(
+  entries: HistoryEntry[],
+  now = Date.now(),
+): Array<{ day: string; entries: HistoryEntry[] }> {
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const names = new Map([
+    [new Date(now).toDateString(), 'Today'],
+    [yesterday.toDateString(), 'Yesterday'],
+  ]);
+  const days: Array<{ day: string; entries: HistoryEntry[] }> = [];
+  for (const entry of entries) {
+    const date = new Date(entry.time);
+    const day =
+      names.get(date.toDateString()) ??
+      date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    if (days.at(-1)?.day === day) days.at(-1)!.entries.push(entry);
+    else days.push({ day, entries: [entry] });
+  }
+  return days;
+}
+
+/** "3:15 PM". */
+export function timeText(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString(undefined, { timeStyle: 'short' });
 }
 
 /** One side of a conflict: "1.2 MB, modified Mar 4, 2026, 3:15 PM". */

@@ -1,7 +1,7 @@
 /** The real Alto, on the phone: the engine, over the rclone that comes with the app. */
 import { Alto, errorText, type LocalFs, progressTracker, RcloneClient, delay } from '@alto/core';
 import { AppRegistry, AppState } from 'react-native';
-import { openStorage } from './database';
+import { openHistory, openStorage } from './database';
 import { native } from './native';
 import { createNotices } from './notices';
 import { onForeground } from './permissions';
@@ -100,6 +100,7 @@ function createAlto(): Alto {
   const alto = new Alto({
     rclone,
     storage: openStorage(),
+    history: openHistory(),
     platform: {
       localFs: phoneFs(),
       hostName: native.deviceName,

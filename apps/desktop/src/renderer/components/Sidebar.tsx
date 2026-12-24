@@ -71,9 +71,17 @@ function RemoteRow({ remote, rail, moving }: { remote: RemoteView; rail: boolean
 }
 
 /** The primary menu (in the sidebar, or the login page without accounts). */
-export function buildMainMenu(actions: { onPreferences(): void; onAbout(): void; onQuit(): void }): GtkMenuModel {
+export function buildMainMenu(actions: {
+  onHistory(): void;
+  onPreferences(): void;
+  onAbout(): void;
+  onQuit(): void;
+}): GtkMenuModel {
   return [
-    [{ label: 'Preferences', accel: 'Ctrl+,', onActivate: actions.onPreferences }],
+    [
+      { label: 'History', onActivate: actions.onHistory },
+      { label: 'Preferences', accel: 'Ctrl+,', onActivate: actions.onPreferences },
+    ],
     [
       { label: 'About Alto', onActivate: actions.onAbout },
       { label: 'Quit', accel: 'Ctrl+Q', onActivate: actions.onQuit },
@@ -96,6 +104,7 @@ export interface SidebarProps {
   width?: number;
   onSelect(name: string): void;
   onAddAccount(): void;
+  onHistory(): void;
   onPreferences(): void;
   onAbout(): void;
   onQuit(): void;
@@ -109,6 +118,7 @@ export function Sidebar({
   width,
   onSelect,
   onAddAccount,
+  onHistory,
   onPreferences,
   onAbout,
   onQuit,
@@ -116,7 +126,7 @@ export function Sidebar({
   const remotes = useRemotes();
   const selectedIndex = remotes.findIndex((r) => r.name === selected);
 
-  const menu = buildMainMenu({ onPreferences, onAbout, onQuit });
+  const menu = buildMainMenu({ onHistory, onPreferences, onAbout, onQuit });
   const menuButton = (
     <GtkMenuButton iconName="OpenMenu" hasFrame={false} primary menuModel={menu} tooltipText="Main Menu" />
   );

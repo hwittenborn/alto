@@ -9,4 +9,4 @@ export {
   type RcloneInstallOptions,
   type RcloneInstallProgress,
 } from './rclone-install.ts';
-export { SqliteStorage } from './sqlite-storage.ts';
+export { SqliteHistory, SqliteStorage } from './sqlite-storage.ts';

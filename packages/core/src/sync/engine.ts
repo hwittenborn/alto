@@ -1,5 +1,6 @@
 import PQueue from 'p-queue';
 import { EXCLUSION_FILE_NAME } from '../exclusions.ts';
+import type { History } from '../history.ts';
 import type { Platform } from '../platform.ts';
 import type { RcloneClient } from '../rclone/client.ts';
 import type { AltoStorage, FolderRecord } from '../storage.ts';
@@ -9,6 +10,7 @@ export interface SyncEngineOptions {
   rclone: RcloneClient;
   storage: AltoStorage;
   platform: Platform;
+  history: History;
   /** How often to check remotes for changes, in ms. Default 30 s. */
   pollInterval?: number;
   /** Delay after a local change before syncing it, in ms (restarted by every change). Default 0.5 s. */
@@ -136,6 +138,7 @@ export class SyncEngine {
       rclone: this.opts.rclone,
       storage: this.opts.storage,
       platform: this.opts.platform,
+      history: this.opts.history,
       concurrency: this.opts.transferConcurrency,
       getRemoteInfo: this.getRemoteInfo,
       onChange: this.opts.onChange,
