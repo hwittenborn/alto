@@ -22,7 +22,7 @@ function pretendDrive(client: TestClient, drives: () => unknown): void {
     if (method === 'backend/command') return { result: drives() } as never;
     const mapped = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, inDrive(v)]));
     const result = await call(method, mapped, options);
-    return (method === 'config/dump' ? { server: { type: 'drive' } } : result) as never;
+    return (method === 'config/dump' ? { server: { type: 'drive', client_id: 'own' } } : result) as never;
   };
 }
 
