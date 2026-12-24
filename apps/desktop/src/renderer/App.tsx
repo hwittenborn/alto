@@ -1,4 +1,4 @@
-import { baseName, createAltoClient, type FolderView, formatLocalPath, formatRemotePath } from '@alto/core';
+import { baseName, createAltoClient, type FolderView, folderTitle, formatLocalPath } from '@alto/core';
 import { AltoProvider, useAlto, useAltoState, useFolder, useHomeDir, useRemote } from '@alto/react';
 import {
   AdwaitaProvider,
@@ -381,7 +381,7 @@ function RemoteContent({ remoteName, stack, setStack, collapsed, sidebarButton, 
         heading={stopShown ? `Stop Syncing '${baseName(stopShown.localPath) || '/'}'?` : ''}
         body={
           stopShown
-            ? `'${formatLocalPath(stopShown.localPath, home)}' and '${remoteName}:${formatRemotePath(stopShown.remotePath)}' will no longer be kept in sync. No files are deleted, and you can add the folder again at any time.`
+            ? `'${formatLocalPath(stopShown.localPath, home)}' and '${remoteName}:${folderTitle(stopShown, home).remote}' will no longer be kept in sync. No files are deleted, and you can add the folder again at any time.`
             : ''
         }
         responses={[
@@ -444,7 +444,7 @@ function FolderPageView({
           titleWidget={
             <GtkWindowTitle
               title={baseName(folder.localPath) || formatLocalPath(folder.localPath, home)}
-              subtitle={`${remoteName}:${formatRemotePath(folder.remotePath)}`}
+              subtitle={`${remoteName}:${folderTitle(folder, home).remote}`}
             />
           }
           end={

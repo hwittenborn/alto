@@ -1,6 +1,6 @@
 import type { Alto } from './alto.ts';
 import type { ProviderId, ProviderValues } from './providers.ts';
-import type { FolderRecord } from './storage.ts';
+import type { FolderRecord, SharedDrive } from './storage.ts';
 import type { FolderRuntime } from './sync/folder.ts';
 
 export interface RemoteUsage {
@@ -88,6 +88,8 @@ export interface AddFolderInput {
   localPath: string;
   /** Created when it doesn't exist yet. */
   remotePath: string;
+  /** The shared drive `remotePath` is in, if it's in one. */
+  drive?: SharedDrive;
 }
 
 /** The commands apps can give `Alto`, in-process or over IPC with `createAltoClient`. */
@@ -96,6 +98,7 @@ export const ALTO_API_METHODS = [
   'cancelLogin',
   'deleteRemote',
   'refreshRemoteUsage',
+  'listDrives',
   'listFolders',
   'createFolder',
   'addFolder',

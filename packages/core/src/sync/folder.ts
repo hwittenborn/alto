@@ -6,7 +6,7 @@ import type { Platform } from '../platform.ts';
 import { errorText, type RcloneClient, RcloneError } from '../rclone/client.ts';
 import { parseRcloneTime, precisionToToleranceMs } from '../rclone/time.ts';
 import type { RcloneListItem } from '../rclone/types.ts';
-import type { AltoStorage, FolderRecord } from '../storage.ts';
+import { type AltoStorage, type FolderRecord, remoteFs } from '../storage.ts';
 import { conflictIssueId, errorIssueId, massDeletionIssueId, type SyncIssue } from './issues.ts';
 import { countBaselineFiles, matchesSnapshot, planSync } from './planner.ts';
 import {
@@ -59,7 +59,7 @@ export interface SyncFolderDeps {
   platform: Platform;
   /** Parallel transfers per folder. */
   concurrency: number;
-  getRemoteInfo(remote: string, signal?: AbortSignal): Promise<RemoteFsInfo>;
+  getRemoteInfo(fs: string, signal?: AbortSignal): Promise<RemoteFsInfo>;
   onChange(): void;
 }
 
@@ -197,7 +197,7 @@ export class SyncFolder {
 
   /** rclone fs string for the remote side. */
   get remoteFs(): string {
-    return `${this.record.remote}:${this.record.remotePath}`;
+    return remoteFs(this.record, this.record.remotePath);
   }
 
   /** Whether a cycle is running: the engine follows up on what's asked for meanwhile once it ends. */
@@ -380,7 +380,7 @@ export class SyncFolder {
         return;
       }
 
-      const info = await this.deps.getRemoteInfo(this.record.remote, this.signal);
+      const info = await this.deps.getRemoteInfo(remoteFs(this.record), this.signal);
       const tolerance = precisionToToleranceMs(info.precision);
       const synced = await this.loadBaseline();
 
@@ -602,7 +602,7 @@ export class SyncFolder {
 
   private async ensureRemoteRoot(): Promise<void> {
     if (this.record.remotePath === '') return;
-    await this.deps.rclone.mkdir(`${this.record.remote}:`, this.record.remotePath, {
+    await this.deps.rclone.mkdir(remoteFs(this.record), this.record.remotePath, {
       signal: this.signal,
     });
   }

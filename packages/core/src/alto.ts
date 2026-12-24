@@ -29,7 +29,14 @@ import {
   type LoginView,
   type RemoteView,
 } from './state.ts';
-import { type AltoConfig, type AltoStorage, emptyConfig, type FolderRecord } from './storage.ts';
+import {
+  type AltoConfig,
+  type AltoStorage,
+  emptyConfig,
+  type FolderRecord,
+  remoteFs,
+  type SharedDrive,
+} from './storage.ts';
 import { SyncEngine, type SyncEngineOptions } from './sync/engine.ts';
 import type { ConflictChoice, ConflictResolution } from './sync/folder.ts';
 import type { ItemState, Side } from './sync/types.ts';
@@ -370,7 +377,7 @@ export class Alto {
     await this.saveConfig();
     await this.rclone.deleteRemote(name).catch((err) => this.log('warn', 'config/delete failed', err));
     await this.rclone.clearFsCache().catch(() => {});
-    this.engine.forgetRemoteInfo(name);
+    this.engine.forgetRemoteInfo();
     this.remoteConfigs.delete(name);
     this.usage.delete(name);
     this.notify();
@@ -386,15 +393,30 @@ export class Alto {
     this.scheduleNotify();
   }
 
-  /** Where folders are picked: an account, or this device's home folder for null. */
-  private root(remote: string | null): string {
-    return remote === null ? this.platform.localFs.homeDir : `${remote}:`;
+  /** The shared drives an account has beside its own. None if they can't be listed. */
+  async listDrives(remote: string): Promise<SharedDrive[]> {
+    const cfg = this.remoteConfigs.get(remote);
+    // A remote that was set up by hand to be one drive or folder is only that.
+    if (cfg?.type !== 'drive' || cfg.team_drive || cfg.root_folder_id || cfg.shared_with_me === 'true') return [];
+    try {
+      const params = { command: 'drives', fs: remoteFs({ remote }) };
+      const { result } = await this.rclone.call<{ result: SharedDrive[] }>('backend/command', params);
+      return result.map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+    } catch (err) {
+      this.log('debug', "Couldn't list the shared drives", err);
+      return [];
+    }
+  }
+
+  /** Where folders are picked: an account or one of its shared drives, or this device's home folder for null. */
+  private root(remote: string | null, drive?: SharedDrive): string {
+    return remote === null ? this.platform.localFs.homeDir : remoteFs({ remote, drive });
   }
 
   /** Names of the folders directly inside `path` on a remote, or on this device for null (without hidden ones). */
-  async listFolders(remote: string | null, path: string): Promise<string[]> {
+  async listFolders(remote: string | null, path: string, drive?: SharedDrive): Promise<string[]> {
     try {
-      const items = await this.rclone.list(this.root(remote), normalizeRemotePath(path), {
+      const items = await this.rclone.list(this.root(remote, drive), normalizeRemotePath(path), {
         dirsOnly: true,
         noMimeType: true,
         noModTime: true,
@@ -409,12 +431,16 @@ export class Alto {
   }
 
   /** Make a folder on a remote, or on this device for null, and the folders above it that don't exist yet. */
-  async createFolder(remote: string | null, path: string): Promise<ActionResult<{ path: string }>> {
+  async createFolder(
+    remote: string | null,
+    path: string,
+    drive?: SharedDrive,
+  ): Promise<ActionResult<{ path: string }>> {
     const folder = normalizeRemotePath(path);
     const name = baseName(folder);
     if (name === '' || name === '.' || name === '..') return fail('invalid', 'Enter a name for the folder');
     try {
-      await this.rclone.mkdir(this.root(remote), folder);
+      await this.rclone.mkdir(this.root(remote, drive), folder);
     } catch (err) {
       return fail('mkdir', `Unable to create '${remote === null ? name : `/${folder}`}'`, {
         detail: errorText(err),
@@ -435,7 +461,7 @@ export class Alto {
     }
     const localPath = normalizeLocalPath(rawLocal.startsWith('~') ? rawLocal.replace(/^~/, fs.homeDir) : rawLocal);
     const remotePath = normalizeRemotePath(input.remotePath);
-    const remote = input.remote;
+    const { remote, drive } = input;
 
     if (!this.remoteConfigs.has(remote)) {
       return fail('unknown-remote', `The remote '${remote}' is missing from rclone's configuration.`);
@@ -446,7 +472,8 @@ export class Alto {
     if (localPath === '/') return fail('local-root', "The root folder can't be synced.");
 
     for (const f of this.config.folders) {
-      if (f.localPath === localPath && f.remote === remote && f.remotePath === remotePath) {
+      const sameDrive = f.remote === remote && f.drive?.id === drive?.id;
+      if (f.localPath === localPath && sameDrive && f.remotePath === remotePath) {
         return fail('duplicate', 'These folders are already being synced');
       }
       if (isWithin(localPath, f.localPath) || isWithin(f.localPath, localPath)) {
@@ -456,18 +483,18 @@ export class Alto {
           { body: "Synced folders can't be inside one another." },
         );
       }
-      if (f.remote === remote && (isWithin(remotePath, f.remotePath) || isWithin(f.remotePath, remotePath))) {
+      if (sameDrive && (isWithin(remotePath, f.remotePath) || isWithin(f.remotePath, remotePath))) {
         return fail('remote-overlap', `'/${remotePath}' overlaps with a remote folder that is already being synced.`, {
           body: "Synced folders can't be inside one another.",
         });
       }
     }
 
+    const root = remoteFs(input);
     try {
-      const item =
-        remotePath === '' ? { IsDir: true } : await this.rclone.stat(`${remote}:`, remotePath, { noMimeType: true });
+      const item = remotePath === '' ? { IsDir: true } : await this.rclone.stat(root, remotePath, { noMimeType: true });
       if (!item) {
-        await this.rclone.mkdir(`${remote}:`, remotePath);
+        await this.rclone.mkdir(root, remotePath);
       } else if (!item.IsDir) {
         return fail('remote-not-dir', 'The remote path is a file, not a folder');
       }
@@ -482,6 +509,7 @@ export class Alto {
       remote,
       localPath,
       remotePath,
+      drive,
       addedAt: Date.now(),
     };
     this.config.folders.push(record);

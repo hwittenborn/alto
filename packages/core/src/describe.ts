@@ -182,9 +182,12 @@ export function attentionText(count: number): string {
   return count === 1 ? '1 item needs your attention.' : `${count} items need your attention.`;
 }
 
-/** "~/Documents → /Documents". */
+/** "~/Documents → /Documents", or "~/Plans → Marketing/Plans" in a shared drive. */
 export function folderTitle(folder: FolderView, homeDir: string): { local: string; remote: string } {
-  return { local: formatLocalPath(folder.localPath, homeDir), remote: formatRemotePath(folder.remotePath) };
+  return {
+    local: formatLocalPath(folder.localPath, homeDir),
+    remote: `${folder.drive?.name ?? ''}${formatRemotePath(folder.remotePath)}`,
+  };
 }
 
 /** Title + subtitle for an issue row. `device` is what Alto runs on: "computer" or "phone". */
