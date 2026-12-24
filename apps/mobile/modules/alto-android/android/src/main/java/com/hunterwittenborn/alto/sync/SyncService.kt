@@ -72,7 +72,7 @@ class SyncService : Service() {
   companion object {
     @Volatile private var running = false
     /** What syncing was last known to wait for. */
-    private var waiting: String? = null
+    private var waiting: Waiting? = null
     @Volatile private var status = Status("Starting…", null)
 
     fun intent(context: Context) = Intent(context, SyncService::class.java)
@@ -86,7 +86,7 @@ class SyncService : Service() {
       }
     }
 
-    /** Tell the engine if what syncing waits for changed: the connection, the charger or a setting. */
+    /** Tell the engine if what syncing waits for changed: the connection, the battery or a setting. */
     @Synchronized
     fun checkConditions(context: Context) {
       val now = Conditions.waitingFor(context)

@@ -2,7 +2,9 @@ import { type NativeModule, requireNativeModule } from 'expo';
 
 export interface Settings {
   mobileData: boolean;
+  roaming: boolean;
   onlyCharging: boolean;
+  pauseOnLowBattery: boolean;
   startOnBoot: boolean;
 }
 
@@ -26,8 +28,8 @@ declare class AltoAndroid extends NativeModule<Events> {
   watch(path: string): number;
   unwatch(watcher: number): void;
 
-  /** What syncing waits for ("Waiting for Wi-Fi"), if anything. */
-  getWaitingFor(): string | null;
+  /** What syncing waits for ("Waiting for Wi-Fi"), if anything. `skippable`: not when someone taps "Sync now". */
+  getWaitingFor(): { reason: string; skippable: boolean } | null;
   getSettings(): Settings;
   setSetting(name: keyof Settings, value: boolean): void;
   /** Whether the background service runs now, and whether it comes back by itself. */

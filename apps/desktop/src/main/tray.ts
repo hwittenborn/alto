@@ -29,8 +29,10 @@ export class AltoTray {
   private render(): void {
     const state = this.state;
     if (!state) return;
-    const icon = state.error ? 'warning' : state.overall.kind;
-    const message = state.error ? 'An error occurred.' : state.overall.message || 'Awaiting sync checks…';
+    // What needs the user goes before what syncing waits for.
+    const held = state.overall.kind === 'warning' ? null : state.held;
+    const icon = state.error ? 'warning' : held ? 'paused' : state.overall.kind;
+    const message = state.error ? 'An error occurred.' : held || state.overall.message || 'Awaiting sync checks…';
     const checked = state.overall.lastCheckedAt === null ? null : lastCheckedText(state.overall.lastCheckedAt);
     const key = `${icon}|${message}|${checked}`;
     if (key === this.lastKey) return;

@@ -285,6 +285,21 @@ describe('holding off syncing', () => {
       await alto.setHeld(null);
       await waitFor('every folder', () => uploaded().length === 3, 10_000);
       await waitFor('quiet', () => !alto.engine.active);
+
+      // "Sync now" goes ahead once where that's allowed, and it's held off again after.
+      writeFileSync(join(base, 'one', 'more.txt'), 'more');
+      const more = () => serverRead(env, `${remotePath}/one/more.txt`);
+      await alto.setHeld('Waiting for Wi-Fi');
+      await alto.syncNow();
+      await sleep(500);
+      expect(more()).toBe(null);
+      await alto.setHeld('Waiting for the battery', true);
+      await alto.syncNow();
+      expect(alto.store.getState().held).toBe(null);
+      // Looking again finds the same: that doesn't end it early.
+      await alto.setHeld('Waiting for the battery', true);
+      await waitFor('it to be held off again', () => alto.store.getState().held === 'Waiting for the battery');
+      expect(more()).toBe('more');
     } finally {
       await alto.stop();
       await daemon.stop();

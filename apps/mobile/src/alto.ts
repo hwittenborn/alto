@@ -112,7 +112,10 @@ function createAlto(): Alto {
   });
 
   /** Follow what the user allows. Returns once syncing has stopped or started. */
-  const applyConditions = () => alto.setHeld(native.getWaitingFor());
+  const applyConditions = () => {
+    const waiting = native.getWaitingFor();
+    return alto.setHeld(waiting?.reason ?? null, waiting?.skippable);
+  };
   void applyConditions();
 
   /** When everything was last looked at in full. */
@@ -136,7 +139,8 @@ function createAlto(): Alto {
   let usageChecked = Date.now();
   onForeground(() => {
     void started.then(applyConditions).then(() => {
-      void alto.syncNow();
+      // Not syncNow(), which is for when someone asks: that doesn't wait for the battery.
+      alto.engine.syncAll();
       if (Date.now() - usageChecked < USAGE_INTERVAL) return;
       usageChecked = Date.now();
       for (const remote of alto.store.getState().remotes) void alto.refreshRemoteUsage(remote.name);
@@ -149,7 +153,7 @@ function createAlto(): Alto {
     await started;
     await applyConditions();
     // Starting looks at everything already, and also asks for this.
-    if (data.reason === 'check' && Date.now() - checked > JUST_STARTED) await alto.syncNow();
+    if (data.reason === 'check' && Date.now() - checked > JUST_STARTED) alto.engine.syncAll();
     do await delay(500);
     while (alto.engine.active || notifying() || alto.store.getState().logins.length > 0);
   });
