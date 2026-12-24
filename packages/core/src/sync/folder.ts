@@ -1,7 +1,22 @@
 import PQueue from 'p-queue';
-import { EXCLUSION_FILE_NAME, Exclusions } from '../exclusions.ts';
+import {
+  DEVICE_EXCLUSION_FILE_NAME,
+  EXCLUSION_FILE_NAME,
+  Exclusions,
+  isExclusionFile,
+  parseExclusionFile,
+} from '../exclusions.ts';
 
-import { baseName, depth, formatLocalPath, isWithin, joinPath, parentPath, splitExtension } from '../paths.ts';
+import {
+  ancestors,
+  baseName,
+  depth,
+  formatLocalPath,
+  isWithin,
+  joinPath,
+  parentPath,
+  splitExtension,
+} from '../paths.ts';
 import type { Platform } from '../platform.ts';
 import { errorText, type RcloneClient, RcloneError } from '../rclone/client.ts';
 import { parseRcloneTime, precisionToToleranceMs } from '../rclone/time.ts';
@@ -318,9 +333,107 @@ export class SyncFolder {
     return listing;
   }
 
-  private async readExclusions(): Promise<Exclusions> {
-    const text = await this.deps.platform.localFs.readTextFile(joinPath(this.record.localPath, EXCLUSION_FILE_NAME));
-    return Exclusions.parse(text ?? '');
+  // --- exclusions ----------------------------------------------------------
+
+  /** The patterns in a local exclusion file. One that can't be read fails the cycle: what it excludes must stay so. */
+  private async readPatterns(path: string): Promise<string[]> {
+    const text = await this.deps.platform.localFs.readTextFile(joinPath(this.record.localPath, path));
+    return parseExclusionFile(text ?? '');
+  }
+
+  /**
+   * Sync the exclusion files before anything else, so rules changed on another
+   * client apply to this very cycle, and read them. Folders go before what's
+   * inside them, as nothing in an excluded folder counts. The listings and the
+   * baseline are brought up to date with what was synced.
+   */
+  private async syncExclusions(
+    local: Listing,
+    remote: Listing,
+    baseline: Baseline,
+    mtimeTolerance: number | null,
+    execute: (actions: PlanAction[]) => Promise<void>,
+  ): Promise<Exclusions> {
+    const exclusions = new Exclusions([], await this.readPatterns(DEVICE_EXCLUSION_FILE_NAME));
+    const levels = new Map<number, Set<string>>([[1, new Set([EXCLUSION_FILE_NAME])]]);
+    for (const listing of [local, remote]) {
+      for (const [path, item] of listing) {
+        if (item.isDir || baseName(path) !== EXCLUSION_FILE_NAME) continue;
+        const level = levels.get(depth(path));
+        if (level) level.add(path);
+        else levels.set(depth(path), new Set([path]));
+      }
+    }
+
+    for (const [, level] of [...levels].sort(([a], [b]) => a - b)) {
+      const files = [...level].filter(
+        (path) => !exclusions.isExcluded(path) && !this.deletedWithFolder(path, local, remote, baseline),
+      );
+      const paths = new Set(files.flatMap((path) => [path, ...ancestors(path)]));
+      const pick = <T>(map: Map<string, T>) =>
+        new Map([...paths].filter((p) => map.has(p)).map((p) => [p, map.get(p)!]));
+      const known = pick(baseline);
+      for (const path of files) {
+        // Its folder was deleted on one side but stays, as it holds more than
+        // what was synced: so do its rules, or what they exclude would sync.
+        const dir = parentPath(path);
+        if (dir !== '' && !(local.get(dir)?.isDir && remote.get(dir)?.isDir)) known.delete(path);
+      }
+      const { actions } = planSync({ local: pick(local), remote: pick(remote), baseline: known, mtimeTolerance });
+      if (actions.length > 0) await execute(actions);
+      for (const a of actions) {
+        if (a.type !== 'copy' || a.from !== 'remote') continue;
+        const entry = this.baseline?.get(a.path);
+        if (!entry || !matchesSnapshot(a.source, entry.isDir, entry.remote)) {
+          throw new Error(`Unable to download '${a.path}', which says what not to sync.`);
+        }
+      }
+
+      const patterns = await Promise.all(
+        files.map((path) => {
+          const here = this.baseline?.has(path) || local.get(path)?.isDir === false || path === EXCLUSION_FILE_NAME;
+          return here ? this.readPatterns(path) : [];
+        }),
+      );
+      files.forEach((path, i) => {
+        exclusions.add(parentPath(path), patterns[i]!);
+        const entry = this.baseline?.get(path);
+        if (entry) {
+          local.set(path, { isDir: entry.isDir, ...entry.local });
+          remote.set(path, { isDir: entry.isDir, ...entry.remote });
+          baseline.set(path, entry);
+        } else {
+          for (const map of [local, remote, baseline]) map.delete(path);
+        }
+      });
+    }
+    return exclusions;
+  }
+
+  /** Whether an exclusion file's folder was deleted on one side, and only holds what was synced on the other. */
+  private deletedWithFolder(path: string, local: Listing, remote: Listing, baseline: Baseline): boolean {
+    const dir = parentPath(path);
+    if (dir === '' || !baseline.has(path) || (local.get(dir)?.isDir && remote.get(dir)?.isDir)) return false;
+    const [side, listing] = local.get(dir)?.isDir ? (['local', local] as const) : (['remote', remote] as const);
+    return [...listing].every(([p, item]) => {
+      if (!isWithin(p, dir)) return true;
+      const entry = baseline.get(p);
+      return entry !== undefined && matchesSnapshot(item, entry.isDir, entry[side]);
+    });
+  }
+
+  /** The rules for a narrow cycle, from the exclusion files in the folders above its paths. */
+  private async readExclusionsAbove(scope: string[]): Promise<Exclusions> {
+    const exclusions = new Exclusions(
+      ...(await Promise.all([this.readPatterns(EXCLUSION_FILE_NAME), this.readPatterns(DEVICE_EXCLUSION_FILE_NAME)])),
+    );
+    const folders = [...new Set(scope.flatMap(ancestors))].sort((a, b) => depth(a) - depth(b));
+    for (const folder of folders) {
+      if (exclusions.isExcluded(folder, true)) continue;
+      const patterns = await this.readPatterns(joinPath(folder, EXCLUSION_FILE_NAME));
+      if (patterns.length > 0) exclusions.add(folder, patterns);
+    }
+    return exclusions;
   }
 
   // --- cycle ---------------------------------------------------------------
@@ -406,29 +519,16 @@ export class SyncFolder {
       this.checkCancelled();
       const baseline = this.holdBackSettling(local, remote, synced);
 
-      // Sync the shared exclusion file first, so rules changed on another
-      // client apply to this very cycle.
-      const ignorePlan = planSync({
-        local,
-        remote,
-        baseline,
-        mtimeTolerance: tolerance,
-        only: [EXCLUSION_FILE_NAME],
-      });
-      if (ignorePlan.actions.length > 0) {
+      const exclusions = await this.syncExclusions(local, remote, baseline, tolerance, async (actions) => {
         if (remoteRootMissing) await this.ensureRemoteRoot();
         remoteRootMissing = false;
-        await this.execute(ignorePlan.actions, info, cycleIssues, pushError);
-      }
-      for (const map of [local, remote]) map.delete(EXCLUSION_FILE_NAME);
-      const exclusions = await this.readExclusions();
-      const restBaseline = new Map(baseline);
-      restBaseline.delete(EXCLUSION_FILE_NAME);
+        await this.execute(actions, info, cycleIssues, pushError);
+      });
 
       const plan = planSync({
         local,
         remote,
-        baseline: restBaseline,
+        baseline,
         exclusions,
         mtimeTolerance: tolerance,
         remoteCaseInsensitive: info.caseInsensitive,
@@ -437,7 +537,7 @@ export class SyncFolder {
 
       // Guard against propagating a mass deletion (wrong folder emptied,
       // remote folder wiped by another client, …) without confirmation.
-      const totalFiles = countBaselineFiles(restBaseline);
+      const totalFiles = countBaselineFiles(baseline);
       let held = false;
       for (const side of ['local', 'remote'] as const) {
         const deletions = deletionsOn(plan.actions, side);
@@ -500,14 +600,14 @@ export class SyncFolder {
    * Leave the local changes that may still be being written out of a cycle:
    * files changed since the last sync, in the last SETTLE_TIME. Taking them
    * out of all three maps means the plan doesn't touch them; they're noted for
-   * a later cycle. The exclusion file is the exception: Alto writes it whole,
-   * and every cycle applies it as it is. Returns the baseline without them.
+   * a later cycle. Exclusion files are the exception: Alto writes them whole,
+   * and every cycle applies them as they are. Returns the baseline without them.
    */
   private holdBackSettling(local: Listing, remote: Listing, baseline: Baseline): Baseline {
     const now = Date.now();
     const settling = [...local]
       .filter(([path, item]) => {
-        if (item.isDir || path === EXCLUSION_FILE_NAME || Math.abs(now - item.mtime) >= SETTLE_TIME) return false;
+        if (item.isDir || isExclusionFile(path) || Math.abs(now - item.mtime) >= SETTLE_TIME) return false;
         const synced = baseline.get(path);
         return !synced || !matchesSnapshot(item, synced.isDir, synced.local);
       })
@@ -533,7 +633,7 @@ export class SyncFolder {
 
   /**
    * The plan for just `scope`, from both sides' current state there. Null when
-   * only a full cycle can judge it: the exclusion file changed, or the plan
+   * only a full cycle can judge it: an exclusion file may have changed, or the plan
    * deletes enough files for the mass-deletion guard.
    */
   private async planPaths(
@@ -542,7 +642,7 @@ export class SyncFolder {
     tolerance: number | null,
     info: RemoteFsInfo,
   ): Promise<PlanAction[] | null> {
-    if (scope.some((p) => p === '' || p === EXCLUSION_FILE_NAME)) return null;
+    if (scope.some((p) => p === '' || isExclusionFile(p))) return null;
     const inScope = (path: string) => scope.some((p) => isWithin(path, p));
     const local: Listing = new Map();
     const remote: Listing = new Map();
@@ -559,22 +659,20 @@ export class SyncFolder {
       for (const [p, item] of listings[1]) remote.set(p, item);
     }
     this.checkCancelled();
-    const narrowBaseline = this.holdBackSettling(
-      local,
-      remote,
-      new Map([...baseline].filter(([path]) => inScope(path))),
-    );
+    const known = new Map([...baseline].filter(([path]) => inScope(path)));
+    if ([local, remote, known].some((map) => [...map.keys()].some(isExclusionFile))) return null;
+    const narrowBaseline = this.holdBackSettling(local, remote, known);
     const { actions } = planSync({
       local,
       remote,
       baseline: narrowBaseline,
-      exclusions: await this.readExclusions(),
+      exclusions: await this.readExclusionsAbove(scope),
       mtimeTolerance: tolerance,
       remoteCaseInsensitive: info.caseInsensitive,
       localCaseInsensitive: this.deps.platform.localFs.caseInsensitive,
       only: scope,
     });
-    const totalFiles = countBaselineFiles(baseline) - (baseline.get(EXCLUSION_FILE_NAME)?.isDir === false ? 1 : 0);
+    const totalFiles = countBaselineFiles(baseline);
     for (const side of ['local', 'remote'] as const) {
       const fileDeletions = deletionsOn(actions, side).filter((a) => !a.expected.isDir).length;
       if (this.isMassDeletion(side, fileDeletions, totalFiles)) return null;

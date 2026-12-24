@@ -36,9 +36,9 @@ interface PatternRow {
   fresh?: boolean;
 }
 
-function ExclusionsGroup({ folder }: { folder: FolderView }) {
+function ExclusionsGroup({ folder, deviceOnly = false }: { folder: FolderView; deviceOnly?: boolean }) {
   const toast = useToast();
-  const { patterns, change } = useExclusions(folder.id);
+  const { patterns, change } = useExclusions(folder.id, deviceOnly);
   const [rows, setRows] = useState<PatternRow[] | null>(null);
   const nextKey = useRef(0);
   if (patterns && !rows) setRows(patterns.map((p, key) => ({ key: -1 - key, text: p, saved: p })));
@@ -55,8 +55,12 @@ function ExclusionsGroup({ folder }: { folder: FolderView }) {
 
   return (
     <AdwPreferencesGroup
-      title="File/Folder Exclusions"
-      description="Matching files and folders aren't synced. Patterns use .gitignore syntax (like *.tmp or build/) and are shared with every device syncing this folder."
+      title={deviceOnly ? 'Exclusions on This Device' : 'File/Folder Exclusions'}
+      description={
+        deviceOnly
+          ? 'Only this device skips matching files and folders. They stay in the cloud and on your other devices, even if you delete them here.'
+          : "Matching files and folders aren't synced. Patterns use .gitignore syntax (like *.tmp or build/) and are shared with every device syncing this folder. Subfolders can have their own .altoignore file."
+      }
       headerSuffix={
         <GtkButton
           iconName="ListAdd"
@@ -182,6 +186,7 @@ export function FolderPage({ folder }: { folder: FolderView }) {
           </AdwPreferencesGroup>
         )}
         <ExclusionsGroup folder={folder} />
+        <ExclusionsGroup folder={folder} deviceOnly />
         <AdwPreferencesGroup title="Details">
           <AdwActionRow title="Local folder" subtitle={local} className="property" />
           <AdwActionRow title="Remote folder" subtitle={`${folder.remote}:${remote}`} className="property" />

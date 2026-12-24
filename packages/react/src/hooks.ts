@@ -129,18 +129,21 @@ export function useLoginForm(first: ProviderId, onDone: (name: string) => void) 
   };
 }
 
-/** A folder's exclusions: null until they're read, and none if they can't be. */
-export function useExclusions(folderId: string) {
+/** A folder's exclusions, shared or only for this device: null until they're read, and none if they can't be. */
+export function useExclusions(folderId: string, deviceOnly = false) {
   const alto = useAlto();
-  const load = useCallback(() => alto.getExclusions(folderId).catch((): string[] => []), [alto, folderId]);
+  const load = useCallback(
+    () => alto.getExclusions(folderId, deviceOnly).catch((): string[] => []),
+    [alto, folderId, deviceOnly],
+  );
   const [patterns, reload] = useLoaded(load);
   /** Swap `old` for `pattern`. Without `old` it's added, and without `pattern` `old` is removed. */
   const change = async (old: string | null, pattern: string | null) => {
     // Read again: other devices change this file too.
-    const next = await alto.getExclusions(folderId);
+    const next = await alto.getExclusions(folderId, deviceOnly);
     const at = old === null ? -1 : next.indexOf(old);
     next.splice(at < 0 ? next.length : at, at < 0 ? 0 : 1, ...(pattern === null ? [] : [pattern]));
-    await alto.setExclusions(folderId, next);
+    await alto.setExclusions(folderId, next, deviceOnly);
     reload();
   };
   return { patterns, change };

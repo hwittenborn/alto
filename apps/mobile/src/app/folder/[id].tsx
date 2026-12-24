@@ -45,15 +45,59 @@ function StatusRow({ folder }: { folder: FolderView }) {
   );
 }
 
+function Exclusions(props: { folder: FolderView; setDialog(dialog: ReactNode): void; deviceOnly?: boolean }) {
+  const { folder, setDialog, deviceOnly = false } = props;
+  const { patterns, change } = useExclusions(folder.id, deviceOnly);
+  const exclude = (old: string | null, pattern: string | null) =>
+    void change(old, pattern).catch((err: Error) => Alert.alert('Unable to save the exclusions', err.message));
+
+  return (
+    <>
+      <SectionHeader>{deviceOnly ? 'Exclusions on this phone' : 'Exclusions'}</SectionHeader>
+      <ListItem>
+        {deviceOnly
+          ? 'Only this phone skips these. They stay in the cloud and on your other devices, even if you delete them here.'
+          : 'Shared with every device syncing this folder. Subfolders can have their own .altoignore file.'}
+      </ListItem>
+      {patterns?.map((pattern) => (
+        <ListItem
+          key={pattern}
+          trailing={<IconAction icon={deleteIcon} label={`Remove ${pattern}`} onClick={() => exclude(pattern, null)} />}
+        >
+          {pattern}
+        </ListItem>
+      ))}
+      {patterns && (
+        <TextButton
+          onClick={() =>
+            setDialog(
+              <NameDialog
+                title="Add exclusion"
+                label="Pattern, like *.tmp or build/"
+                confirm="Add"
+                validate={(text) =>
+                  patterns.includes(text) ? 'This pattern is already there.' : validateExclusionPattern(text)
+                }
+                onConfirm={(text) => exclude(null, text)}
+                onClose={() => setDialog(null)}
+              />,
+            )
+          }
+          modifiers={[padding(8, 0, 8, 0)]}
+        >
+          <Text>Add exclusion</Text>
+        </TextButton>
+      )}
+    </>
+  );
+}
+
 function FolderDetails({ folder }: { folder: FolderView }) {
   const alto = useAlto();
   const home = useHomeDir();
-  const { patterns, change } = useExclusions(folder.id);
   const [dialog, setDialog] = useState<ReactNode>(null);
   const close = () => setDialog(null);
   const router = useRouter();
-  const exclude = (old: string | null, pattern: string | null) =>
-    void change(old, pattern).catch((err: Error) => Alert.alert('Unable to save the exclusions', err.message));
 
   const { phase, issues } = folder.runtime;
   const paused = phase === 'paused';
@@ -88,37 +132,8 @@ function FolderDetails({ folder }: { folder: FolderView }) {
           </ListItem>
         );
       })}
-      <SectionHeader>Exclusions</SectionHeader>
-      {patterns?.length === 0 && <ListItem>Everything in this folder is synced</ListItem>}
-      {patterns?.map((pattern) => (
-        <ListItem
-          key={pattern}
-          trailing={<IconAction icon={deleteIcon} label={`Remove ${pattern}`} onClick={() => exclude(pattern, null)} />}
-        >
-          {pattern}
-        </ListItem>
-      ))}
-      {patterns && (
-        <TextButton
-          onClick={() =>
-            setDialog(
-              <NameDialog
-                title="Add exclusion"
-                label="Pattern, like *.tmp or build/"
-                confirm="Add"
-                validate={(text) =>
-                  patterns.includes(text) ? 'This pattern is already there.' : validateExclusionPattern(text)
-                }
-                onConfirm={(text) => exclude(null, text)}
-                onClose={close}
-              />,
-            )
-          }
-          modifiers={[padding(8, 0, 8, 0)]}
-        >
-          <Text>Add exclusion</Text>
-        </TextButton>
-      )}
+      <Exclusions folder={folder} setDialog={setDialog} />
+      <Exclusions folder={folder} setDialog={setDialog} deviceOnly />
       <SectionHeader>Details</SectionHeader>
       <ListItem supportingText={local}>On this phone</ListItem>
       <ListItem supportingText={remote}>{`On ${folder.remote}`}</ListItem>

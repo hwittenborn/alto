@@ -84,7 +84,7 @@ Alto then runs its own `rclone rcd`, on a random localhost port with random cred
 Each sync cycle:
 
 1. Lists both sides.
-2. Applies changes to `.altoignore` first.
+2. Applies changes to `.altoignore` files first.
 3. Plans every path from its local state, its remote state and the state each side had after the last sync. The rule
    table is in `packages/core/src/sync/planner.ts`.
 4. Executes the plan, checking right before each overwrite or deletion that the item hasn't changed since it was
