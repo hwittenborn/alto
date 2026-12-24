@@ -149,7 +149,7 @@ export class RcloneClient {
   /** Call any rc method. */
   async call<T = unknown>(method: string, params: Record<string, unknown> = {}, options: CallOptions = {}): Promise<T> {
     const Headers = [params.fs, params.srcFs, params.dstFs].flatMap(
-      (fs) => (typeof fs === 'string' && this.remoteHeaders.get(fs.split(':')[0]!)) || [],
+      (fs) => (typeof fs === 'string' && this.remoteHeaders.get(fs.split(/[:,]/)[0]!)) || [],
     );
     if (Headers.length > 0) params = { ...params, _config: { Headers } };
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
