@@ -18,7 +18,7 @@ import {
   GtkWindowTitle,
 } from '@gtk-js/adwaita';
 import { useCallback, useState } from 'react';
-import { host, useToast } from '../ui';
+import { host, useRetained, useToast } from '../ui';
 import { ErrorDialog } from './ErrorDialog';
 
 /** Split "/Documents/Wo" into the folder being browsed ("Documents") and the partial name ("Wo"). */
@@ -43,13 +43,16 @@ export function AddFolderDialog({
   const toast = useToast();
   const [localPath, setLocalPath] = useState('');
   const [remoteText, setRemoteText] = useState('/');
+  // From opening until it has animated out.
+  const [shown, setShown] = useState(visible);
+  if (visible && !shown) setShown(true);
   // The name for a new remote folder, while asking for one.
   const [newFolder, setNewFolder] = useState<string | null>(null);
 
   const { dir, partial } = splitRemoteInput(remoteText);
   // The subfolders of the folder being typed, to suggest as completions.
   const [names] = useLoaded(
-    useCallback(async () => (visible ? alto.listFolders(remote, dir) : null), [alto, remote, visible, dir]),
+    useCallback(async () => (shown ? alto.listFolders(remote, dir) : null), [alto, remote, shown, dir]),
   );
   const suggestions = (names ?? [])
     .filter((n) => n.toLowerCase().startsWith(partial.toLowerCase()) && n !== partial)
@@ -66,8 +69,9 @@ export function AddFolderDialog({
   const { busy } = adding;
   const submit = async () => localPath.trim() !== '' && adding.run();
 
-  // The fields reset once the dialog has animated out, so it doesn't change size while closing.
+  // Once the dialog has animated out, so it doesn't change size while closing.
   const reset = () => {
+    setShown(false);
     setLocalPath('');
     setRemoteText('/');
   };
@@ -75,16 +79,16 @@ export function AddFolderDialog({
   // New folders go in the one being browsed, like GTK's file chooser's.
   const newFolderName = newFolder?.trim() ?? '';
   const newFolderError = validateFolderName(newFolderName, names ?? []);
+  const newFolderDir = useRetained(newFolder === null ? null : dir) ?? '';
   const creating = useAction(
     () => alto.createFolder(remote, joinPath(dir, newFolderName)),
     ({ path }) => {
+      setNewFolder(null);
       setRemoteText(`/${path}/`);
     },
   );
   const createFolder = () => {
-    if (newFolderName === '' || newFolderError) return;
-    setNewFolder(null);
-    void creating.run();
+    if (newFolderName !== '' && !newFolderError) void creating.run();
   };
   const canSubmit = localPath.trim() !== '' && remoteText.trim() !== '' && !busy;
 
@@ -164,6 +168,7 @@ export function AddFolderDialog({
                       valign="center"
                       tooltipText="New Folder"
                       data-action="new-folder"
+                      disabled={creating.busy}
                       onClicked={() => setNewFolder('')}
                     />
                   </GtkBox>
@@ -195,7 +200,7 @@ export function AddFolderDialog({
       <AdwAlertDialog
         visible={newFolder !== null}
         heading="New Folder"
-        body={`In '/${dir}' on ${remote}.`}
+        body={`In '/${newFolderDir}' on ${remote}.`}
         extraChild={
           <GtkBox orientation="vertical" spacing={6}>
             <AdwPreferencesGroup>
@@ -217,7 +222,7 @@ export function AddFolderDialog({
             id: 'create',
             label: 'Create',
             appearance: 'suggested',
-            enabled: newFolderName !== '' && newFolderError === null,
+            enabled: newFolderName !== '' && newFolderError === null && !creating.busy,
           },
         ]}
         defaultResponse="create"
