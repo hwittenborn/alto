@@ -77,6 +77,7 @@ export async function setAutostart(enabled: boolean): Promise<boolean> {
   if (!process.env.FLATPAK_ID) return writeAutostart(enabled);
   // A Flatpak can't write to the autostart folder: it has to ask the desktop.
   try {
+    console.log(`Asking the desktop to ${enabled ? 'start' : 'stop starting'} Alto at login`);
     return await requestAutostart(enabled);
   } catch (error) {
     console.error('Could not ask the desktop to start Alto at login:', error);
