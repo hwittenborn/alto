@@ -6,17 +6,15 @@ import { create } from 'xmlbuilder2';
 
 const METAINFO = 'apps/desktop/assets/linux/com.hunterwittenborn.Alto.metainfo.xml';
 
-/** Changes to these aren't changes to the app. */
-const SKIPPED_SCOPES = ['snap', 'website'];
-
 type Candidates = Parameters<ManifestPlugin['run']>[0];
 
 /** Each section's title, and its notes. */
 type Sections = Map<string, string[]>;
 
-/** A commit's message, without its pull request's number, and capitalized. */
-function toNote({ bareMessage }: ConventionalCommit): string {
-  const text = bareMessage.replace(/ \(#\d+\)$/, '').replaceAll('`', '');
+/** A commit's scope and message, without its pull request's number, and capitalized. */
+function toNote({ scope, bareMessage }: ConventionalCommit): string {
+  const message = bareMessage.replace(/ \(#\d+\)$/, '').replaceAll('`', '');
+  const text = scope ? `${scope}: ${message}` : message;
   return text[0].toUpperCase() + text.slice(1);
 }
 
@@ -24,10 +22,7 @@ function toNote({ bareMessage }: ConventionalCommit): string {
 export function toSections(commits: ConventionalCommit[], changelogSections: ChangelogSection[]): Sections {
   const sections: Sections = new Map();
   for (const { type, section, hidden } of changelogSections) {
-    const notes = commits
-      .filter((commit) => commit.type === type && !SKIPPED_SCOPES.includes(commit.scope ?? ''))
-      .filter((commit) => !hidden || commit.breaking)
-      .map(toNote);
+    const notes = commits.filter((commit) => commit.type === type && (!hidden || commit.breaking)).map(toNote);
     if (notes.length) sections.set(section, [...(sections.get(section) ?? []), ...notes]);
   }
   return sections;

@@ -35,7 +35,7 @@ test('makes notes from the commits the changelog has', () => {
     SECTIONS,
   );
   expect([...sections]).toEqual([
-    ['Added', ['Add Android app']],
+    ['Added', ['Add Android app', 'Website: add a page']],
     ['Fixed', ['Show rclone errors']],
     ['Chores', ['Drop old settings']],
   ]);
