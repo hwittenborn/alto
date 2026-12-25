@@ -21,6 +21,9 @@ import { isAutostartEnabled, loadPreferences, savePreferences, setAutostart } fr
 import { AltoTray } from './main/tray';
 
 app.setName('Alto');
+// Flatpak names the launcher after the app's ID, not package.json's `desktopName`.
+// Desktops match the window to its launcher by it.
+if (process.env.FLATPAK_ID) app.setDesktopName(`${process.env.FLATPAK_ID}.desktop`);
 app.setPath('userData', configDir());
 // Chromium's caches and crash reports belong in ~/.cache, not next to Alto's settings.
 app.setPath('sessionData', path.join(cacheDir(), 'session'));
