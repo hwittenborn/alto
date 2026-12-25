@@ -64,7 +64,7 @@
       <image type="source" width="2000" height="1400" scale="2">https://alto.hunterwittenborn.com/media/flathub-4.png</image>
     </screenshot>
   </screenshots>
-  <!-- Each release's PR adds its notes, from the changelog (.github/release-please). -->
+  <!-- Each release's PR adds its notes, like the changelog (packages/release). -->
   <releases>
     <release version="0.13.0" date="2026-11-17">
       <description>

@@ -18,13 +18,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npm ci --ignore-scripts
-        working-directory: .github/release-please
+      - run: npm ci --workspace @alto/release --include-workspace-root=false --ignore-scripts
       # Keeps the release PR up to date, and creates the tag and GitHub release
       # once it's merged.
-      - run: node run.mjs
+      - run: npm start --workspace @alto/release
         id: release
-        working-directory: .github/release-please
         env:
           GITHUB_TOKEN: ${{ github.token }}
 

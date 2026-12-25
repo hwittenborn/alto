@@ -41,6 +41,7 @@ Alto is split into packages so the desktop and Android apps share the sync engin
 | `packages/node`  | `@alto/node`: Node adapters for the rclone daemon, the local file system (chokidar) and `node:sqlite`  |
 | `packages/sqlite` | `@alto/sqlite`: the database, over whichever SQLite the platform has |
 | `packages/react` | `@alto/react`: renderer-independent React hooks over the Alto state                                    |
+| `packages/release` | `@alto/release`: makes the release PRs, tags and GitHub releases, with release-please |
 | `apps/desktop`   | The Electron app: the main process (tray, notifications, autostart, sign-in page) and the gtk-js UI    |
 | `apps/mobile` | The Android app (Expo), and its Android module in `modules/alto-android` |
 | `apps/website`   | The website, with the app running live in the page, and the pictures of Alto made from it              |
