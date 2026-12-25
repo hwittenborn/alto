@@ -65,6 +65,14 @@
   </screenshots>
   <!-- Each release's PR adds its notes, like the changelog (packages/release) -->
   <releases>
+    <release version="0.15.0" date="2026-12-25">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Build an App Bundle for Google Play</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.14.0" date="2026-12-25">
       <description>
         <p>Added</p>
