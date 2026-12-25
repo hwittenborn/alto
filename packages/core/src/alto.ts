@@ -2,7 +2,12 @@ import { nanoid } from 'nanoid/non-secure';
 import { shallow } from 'zustand/shallow';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { overallStatus } from './describe.ts';
-import { EXCLUSION_FILE_NAME, parseExclusionFile, serializeExclusionFile } from './exclusions.ts';
+import {
+  DEVICE_EXCLUSION_FILE_NAME,
+  EXCLUSION_FILE_NAME,
+  parseExclusionFile,
+  serializeExclusionFile,
+} from './exclusions.ts';
 
 import { baseName, formatLocalPath, isWithin, joinPath, normalizeLocalPath, normalizeRemotePath } from './paths.ts';
 import type { Platform } from './platform.ts';
@@ -514,18 +519,19 @@ export class Alto {
     return record;
   }
 
-  async getExclusions(id: string): Promise<string[]> {
-    const record = this.folderRecord(id);
-    const text = await this.platform.localFs.readTextFile(joinPath(record.localPath, EXCLUSION_FILE_NAME));
+  private exclusionFile(id: string, deviceOnly: boolean): string {
+    const name = deviceOnly ? DEVICE_EXCLUSION_FILE_NAME : EXCLUSION_FILE_NAME;
+    return joinPath(this.folderRecord(id).localPath, name);
+  }
+
+  /** The patterns shared with every device, or with `deviceOnly` those of this one. */
+  async getExclusions(id: string, deviceOnly = false): Promise<string[]> {
+    const text = await this.platform.localFs.readTextFile(this.exclusionFile(id, deviceOnly));
     return parseExclusionFile(text ?? '');
   }
 
-  async setExclusions(id: string, patterns: string[]): Promise<void> {
-    const record = this.folderRecord(id);
-    await this.platform.localFs.writeTextFile(
-      joinPath(record.localPath, EXCLUSION_FILE_NAME),
-      serializeExclusionFile(patterns),
-    );
+  async setExclusions(id: string, patterns: string[], deviceOnly = false): Promise<void> {
+    await this.platform.localFs.writeTextFile(this.exclusionFile(id, deviceOnly), serializeExclusionFile(patterns));
     this.engine.requestSync(id, 300);
   }
 

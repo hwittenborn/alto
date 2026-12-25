@@ -1,5 +1,5 @@
 import PQueue from 'p-queue';
-import { EXCLUSION_FILE_NAME } from '../exclusions.ts';
+import { isExclusionFile } from '../exclusions.ts';
 import type { Platform } from '../platform.ts';
 import type { RcloneClient } from '../rclone/client.ts';
 import type { AltoStorage, FolderRecord } from '../storage.ts';
@@ -158,8 +158,8 @@ export class SyncEngine {
     if (watch) {
       try {
         scheduled.unwatch = watch.call(this.opts.platform.localFs, record.localPath, (relPath) => {
-          // The root, or the exclusion file (which changes what every path means): everything.
-          if (!relPath || relPath === EXCLUSION_FILE_NAME) scheduled.full = true;
+          // The root, or an exclusion file (which changes what every path means): everything.
+          if (!relPath || isExclusionFile(relPath)) scheduled.full = true;
           else scheduled.changed.add(relPath);
           this.schedule(scheduled, this.opts.debounce, 'local');
         });

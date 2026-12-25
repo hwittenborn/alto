@@ -28,8 +28,8 @@ Alto keeps folders on your computer in sync with your cloud storage, such as Goo
   from all of them at once.
 - **Safe across several computers.** Before overwriting or deleting anything, Alto checks that things haven't changed
   since it last looked, so a change made on another computer in the meantime is never lost.
-- **Shared exclusions.** Skip files with `.gitignore`-style patterns in the folder's `.altoignore`. It syncs too, so
-  every computer skips the same files.
+- **Shared exclusions.** Skip files with `.gitignore`-style patterns in `.altoignore` files, in any folder. They sync
+  too, so every computer skips the same files. Patterns in `.altoignore.local` only apply to one computer.
 
 ## Supported providers
 

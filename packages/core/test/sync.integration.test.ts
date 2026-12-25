@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { SyncFolderDeps } from '../src/sync/folder.ts';
 import {
   type Backend,
   type ServerEnv,
@@ -270,6 +271,180 @@ describe.each(BACKENDS)(
         expect(b.exists('project/code.js')).toBe(false);
         expect(b.issues).toEqual([]);
         expect(serverTree(env, remotePath)).toContain('.altoignore');
+      } finally {
+        await close();
+      }
+    });
+
+    it('applies nested exclusion files in the cycle that brings them', async () => {
+      const { a, b, remotePath, close } = await pair(backend);
+      try {
+        a.write('app/data/big.bin', 'big');
+        a.write('app/main.c', 'int main;');
+        await a.sync();
+        await b.sync();
+
+        a.write('.altoignore', '*.log\nskipped/\n');
+        a.write('app/.altoignore', '/data/\n!keep.log\n');
+        a.write('app/keep.log', 'keep');
+        a.write('app/sub/.altoignore', '*.c\n');
+        a.write('app/sub/x.c', "a's x");
+        a.write('skipped/.altoignore', '!*\n');
+        await a.sync();
+        const server = ['.altoignore', 'app', 'app/.altoignore', 'app/data', 'app/data/big.bin', 'app/keep.log'];
+        server.push('app/main.c', 'app/sub', 'app/sub/.altoignore');
+        expect(serverTree(env, remotePath).sort()).toEqual(server);
+
+        b.write('app/data/new.bin', "b's data");
+        b.write('app/sub/y.c', "b's y");
+        b.remove('app/data/big.bin');
+        await b.folder.sync();
+        expect(serverTree(env, remotePath).sort()).toEqual(server);
+        expect(b.read('app/keep.log')).toBe('keep');
+        expect(b.read('app/data/new.bin')).toBe("b's data");
+        expect(b.exists('app/data/big.bin')).toBe(false);
+        expect([...a.issues, ...b.issues]).toEqual([]);
+
+        // A cycle for just the changed paths goes by them too.
+        b.write('app/sub/z.c', "b's z");
+        b.write('app/sub/z.h', "b's z");
+        await b.folder.syncPaths(['app/sub/z.c', 'app/sub/z.h']);
+        expect(serverTree(env, remotePath).sort()).toEqual([...server, 'app/sub/z.h']);
+
+        // Without the file, what it excluded syncs again.
+        b.remove('app/sub/.altoignore');
+        await b.sync();
+        await a.sync();
+        expect(a.read('app/sub/y.c')).toBe("b's y");
+        expect(serverRead(env, `${remotePath}/app/sub/x.c`)).toBe("a's x");
+      } finally {
+        await close();
+      }
+    });
+
+    it('deletes a folder with an exclusion file, keeping what it excludes unsynced', async () => {
+      const { a, b, remotePath, close } = await pair(backend, { trash: true });
+      try {
+        for (const dir of ['plain', 'private']) {
+          a.write(`${dir}/.altoignore`, '*.log\n');
+          a.write(`${dir}/code.js`, 'x');
+        }
+        await a.sync();
+        await b.sync();
+        b.write('private/debug.log', "b's log");
+
+        a.remove('plain');
+        a.remove('private');
+        await a.sync();
+        expect(serverTree(env, remotePath)).toEqual([]);
+        await b.sync();
+        await b.sync();
+        expect(b.trashed.sort()).toEqual(['plain', 'private/code.js']);
+        expect(b.tree()).toEqual(['private', 'private/.altoignore', 'private/debug.log']);
+        // The folder stays, so its rules do too.
+        expect(serverTree(env, remotePath)).toEqual(['private', 'private/.altoignore']);
+        await a.sync();
+        expect(a.tree()).toEqual(['private', 'private/.altoignore']);
+      } finally {
+        await close();
+      }
+    });
+
+    it("doesn't download what a deleted folder's exclusion file excludes", async () => {
+      const { a, remotePath, close } = await pair(backend);
+      try {
+        a.write('app/data/big.bin', 'big');
+        a.write('app/code.js', 'x');
+        await a.sync();
+        a.write('app/.altoignore', 'data/\n');
+        await a.sync();
+        a.remove('app');
+        await a.sync();
+        await a.sync();
+        expect(a.tree()).toEqual(['app', 'app/.altoignore']);
+        expect(serverTree(env, remotePath)).toEqual(['app', 'app/.altoignore', 'app/data', 'app/data/big.bin']);
+      } finally {
+        await close();
+      }
+    });
+
+    it("goes by this device's rules while an exclusion file is in conflict", async () => {
+      const { a, b, remotePath, close } = await pair(backend);
+      try {
+        a.write('app/.altoignore', '*.a\n');
+        a.write('app/1.b', "a's");
+        b.write('app/.altoignore', '*.b\n*.c\n');
+        b.write('app/2.b', "b's");
+        await a.sync();
+        await b.sync();
+        await b.sync();
+        expect(b.issues).toMatchObject([{ kind: 'conflict', path: 'app/.altoignore' }]);
+        expect(serverTree(env, remotePath)).toEqual(['app', 'app/.altoignore', 'app/1.b']);
+        expect(b.tree()).toEqual(['app', 'app/.altoignore', 'app/2.b']);
+      } finally {
+        await close();
+      }
+    });
+
+    it("syncs nothing when an exclusion file can't be read or downloaded", async () => {
+      const { a, b, remotePath, close } = await pair(backend);
+      try {
+        a.write('app/.altoignore', '*.log\n');
+        await a.sync();
+        b.write('app/debug.log', "b's log");
+        const { rclone, platform } = (b.folder as unknown as { deps: SyncFolderDeps }).deps;
+
+        const copyFile = vi.spyOn(rclone, 'copyFile').mockRejectedValue(new Error('No luck'));
+        await expect(b.sync()).rejects.toThrow("Unable to download 'app/.altoignore'");
+        copyFile.mockRestore();
+        const read = vi.spyOn(platform.localFs, 'readTextFile').mockRejectedValue(new Error('EACCES'));
+        await expect(b.sync()).rejects.toThrow('EACCES');
+        read.mockRestore();
+        expect(serverTree(env, remotePath)).toEqual(['app', 'app/.altoignore']);
+
+        await b.sync();
+        expect(b.read('app/debug.log')).toBe("b's log");
+        expect(serverTree(env, remotePath)).toEqual(['app', 'app/.altoignore']);
+      } finally {
+        await close();
+      }
+    });
+
+    it('keeps device-only exclusions to this device', async () => {
+      const { a, b, remotePath, close } = await pair(backend);
+      try {
+        a.write('.altoignore', '*.tmp\n');
+        a.write('huge/video.mp4', 'v1');
+        a.write('huge/.altoignore', '*.log\n');
+        a.write('small.txt', 'small');
+        await a.sync();
+        await b.sync();
+        const server = serverTree(env, remotePath);
+
+        // What's here already stays, and deleting it is only for this device.
+        await b.alto.setExclusions(b.folderId, ['huge/'], true);
+        await b.sync();
+        expect(b.read('huge/video.mp4')).toBe('v1');
+        b.remove('huge');
+        await b.sync();
+        await b.folder.syncPaths(['huge']);
+        expect(serverTree(env, remotePath)).toEqual(server);
+        expect(b.tree()).toEqual(['.altoignore', '.altoignore.local', 'small.txt']);
+
+        // The other device syncs it as before, and knows nothing of the rule.
+        a.write('huge/video.mp4', 'v2, longer');
+        await a.sync();
+        await b.sync();
+        expect(serverRead(env, `${remotePath}/huge/video.mp4`)).toBe('v2, longer');
+        expect(b.exists('huge')).toBe(false);
+        expect(a.tree()).toEqual(server);
+        expect(await b.alto.getExclusions(b.folderId)).toEqual(['*.tmp']);
+        expect(await a.alto.getExclusions(a.folderId, true)).toEqual([]);
+
+        await b.alto.setExclusions(b.folderId, [], true);
+        await b.sync();
+        expect(b.read('huge/video.mp4')).toBe('v2, longer');
+        expect([...a.issues, ...b.issues]).toEqual([]);
       } finally {
         await close();
       }
