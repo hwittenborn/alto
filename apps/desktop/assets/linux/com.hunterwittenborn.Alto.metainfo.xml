@@ -4,13 +4,11 @@
   <id>com.hunterwittenborn.Alto</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
-
   <name>Alto</name>
   <summary>Sync your cloud storage</summary>
   <developer id="com.hunterwittenborn">
     <name>Hunter Wittenborn</name>
   </developer>
-
   <description>
     <p>Alto keeps folders on your computer in sync with Google Drive, Dropbox, OneDrive, Proton Drive, Nextcloud, ownCloud, Jottacloud and WebDAV. New files, edits and deletions go both ways.</p>
     <ul>
@@ -21,7 +19,6 @@
     </ul>
     <p>Alto is the successor to Celeste. It doesn't import Celeste's settings, so you'll need to add your accounts and folders again.</p>
   </description>
-
   <launchable type="desktop-id">com.hunterwittenborn.Alto.desktop</launchable>
   <provides>
     <id>com.hunterwittenborn.Celeste</id>
@@ -29,13 +26,11 @@
   <replaces>
     <id>com.hunterwittenborn.Celeste</id>
   </replaces>
-
   <url type="homepage">https://alto.hunterwittenborn.com</url>
   <url type="bugtracker">https://github.com/hwittenborn/alto/issues</url>
   <url type="help">https://github.com/hwittenborn/alto/discussions</url>
   <url type="contribute">https://github.com/hwittenborn/alto/blob/main/CONTRIBUTING.md</url>
   <url type="vcs-browser">https://github.com/hwittenborn/alto</url>
-
   <content_rating type="oars-1.1"/>
   <branding>
     <color type="primary" scheme_preference="light">#99c1f1</color>
@@ -50,7 +45,6 @@
     <control>keyboard</control>
     <control>touch</control>
   </supports>
-
   <!-- Made by the website: apps/website/src/media/shots.tsx. -->
   <screenshots>
     <screenshot type="default">
@@ -70,7 +64,6 @@
       <image type="source" width="2000" height="1400" scale="2">https://alto.hunterwittenborn.com/media/flathub-4.png</image>
     </screenshot>
   </screenshots>
-
   <!-- Each release's PR adds its notes, from the changelog (.github/release-please). -->
   <releases>
     <release version="0.13.0" date="2026-11-17">

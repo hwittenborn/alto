@@ -5,6 +5,7 @@
   "type": "module",
   "license": "GPL-3.0-or-later",
   "dependencies": {
-    "release-please": "17.13.1"
+    "release-please": "17.13.1",
+    "xmlbuilder2": "5.1.4"
   }
 }
