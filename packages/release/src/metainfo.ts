@@ -1,13 +1,15 @@
 // Puts each release's notes in Alto's MetaInfo file too, for software centers to show.
 import type { ChangelogSection, ConventionalCommit } from 'release-please';
-import type { CandidateReleasePullRequest } from 'release-please/build/src/manifest.js';
-import { ManifestPlugin } from 'release-please/build/src/plugin.js';
+// Not in release-please's main export.
+import { ManifestPlugin } from 'release-please/build/src/plugin';
 import { create } from 'xmlbuilder2';
 
 const METAINFO = 'apps/desktop/assets/linux/com.hunterwittenborn.Alto.metainfo.xml';
 
 /** Changes to these aren't changes to the app. */
 const SKIPPED_SCOPES = ['snap', 'website'];
+
+type Candidates = Parameters<ManifestPlugin['run']>[0];
 
 /** Each section's title, and its notes. */
 type Sections = Map<string, string[]>;
@@ -58,7 +60,7 @@ export class MetainfoPlugin extends ManifestPlugin {
     return commits;
   }
 
-  override async run(candidates: CandidateReleasePullRequest[]): Promise<CandidateReleasePullRequest[]> {
+  override async run(candidates: Candidates): Promise<Candidates> {
     const date = new Date().toISOString().slice(0, 10);
     for (const { path, pullRequest } of candidates) {
       const sections = toSections(this.commits, this.repositoryConfig[path].changelogSections ?? []);
