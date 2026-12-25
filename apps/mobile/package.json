@@ -7,7 +7,8 @@
   "main": "index.ts",
   "scripts": {
     "start": "npm run icons && expo run:android",
-    "build:apk": "npm run icons && node scripts/build-apk.mjs",
+    "build:apk": "npm run icons && node scripts/build-android.mjs",
+    "build:aab": "npm run icons && node scripts/build-android.mjs --aab",
     "icons": "node scripts/render-icon.mjs && node scripts/render-logos.mjs",
     "typecheck": "tsc --noEmit"
   },

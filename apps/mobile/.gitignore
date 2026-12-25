@@ -6,5 +6,5 @@ expo-env.d.ts
 /android
 /ios
 
-# PNGs rendered from the SVGs by `npm run icons` (which runs before start and build:apk)
+# PNGs rendered from the SVGs by `npm run icons` (which runs before start and the builds)
 /assets/
