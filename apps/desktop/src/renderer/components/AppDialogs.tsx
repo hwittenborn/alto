@@ -47,16 +47,32 @@ export function AboutDialog({ visible, onClosed }: { visible: boolean; onClosed(
 export function PreferencesDialog({ visible, onClosed }: { visible: boolean; onClosed(): void }) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [autostart, setAutostart] = useState(false);
+  const [ready, setReady] = useState(false);
   const rcloneVersion = useAltoState((s) => s.rcloneVersion);
 
   useEffect(() => {
     if (!visible) return;
-    void host.info().then(setInfo);
-    void host.autostart().then(setAutostart);
+    let closed = false;
+    void Promise.all([host.info(), host.autostart()]).then(([info, autostart]) => {
+      if (closed) return;
+      setInfo(info);
+      setAutostart(autostart);
+      setReady(true);
+    });
+    return () => {
+      closed = true;
+      setReady(false);
+    };
   }, [visible]);
 
   return (
-    <AdwDialog visible={visible} title="Preferences" contentWidth={480} contentHeight={460} onClosed={onClosed}>
+    <AdwDialog
+      visible={visible && ready}
+      title="Preferences"
+      contentWidth={480}
+      contentHeight={460}
+      onClosed={onClosed}
+    >
       <AdwToolbarView
         style={{ height: '100%' }}
         topBars={<AdwHeaderBar titleWidget={<GtkWindowTitle title="Preferences" />} />}
