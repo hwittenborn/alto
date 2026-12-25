@@ -34,6 +34,13 @@ const linuxOptions = {
   icon: `assets/icons/hicolor/512x512/${APP_ID}.png`,
 };
 
+/**
+ * Whether to bundle rclone. `$ALTO_BUNDLE_RCLONE=0` is for packages that bring
+ * their own: nothing is downloaded, and Alto runs `rclone` from `$PATH`
+ * (src/main/paths.ts).
+ */
+const bundleRclone = process.env.ALTO_BUNDLE_RCLONE !== '0';
+
 /** Where the build keeps the rclone release it bundles for `arch` (`npm start` runs it from there too). */
 const rcloneDir = (arch: string) => path.join(__dirname, '.rclone', arch);
 
@@ -67,13 +74,14 @@ const config: ForgeConfig = {
     generateAssets: async (_config, _platform, arch) => {
       await promisify(execFile)(process.execPath, ['scripts/render-icons.mjs']);
       writeBuildInfo();
-      for (const each of arch.split(',')) await fetchRclone(each);
+      if (bundleRclone) for (const each of arch.split(',')) await fetchRclone(each);
     },
     preMake: async () => {
       if (process.platform === 'linux') await useAppId(APP_ID);
     },
     // Bundle rclone as `resources/bin/rclone`, next to Alto's assets (src/main/paths.ts).
     packageAfterExtract: async (_config, buildPath, _electronVersion, _platform, arch) => {
+      if (!bundleRclone) return;
       const bin = path.join(buildPath, 'resources', 'bin');
       await mkdir(bin, { recursive: true });
       await copyFile(await fetchRclone(arch), path.join(bin, 'rclone'));

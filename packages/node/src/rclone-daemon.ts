@@ -90,7 +90,8 @@ export class RcloneDaemon {
       ...(options.cacheDir ? [`--cache-dir=${options.cacheDir}`] : []),
     ];
 
-    const child = spawn(options.binary ?? 'rclone', args, {
+    const binary = options.binary ?? 'rclone';
+    const child = spawn(binary, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, RCLONE_PASSWORD_COMMAND: '' },
     });
@@ -119,7 +120,16 @@ export class RcloneDaemon {
     const daemon = new RcloneDaemon(child, client);
 
     const spawnError = new Promise<never>((_, reject) => {
-      child.once('error', (err) => reject(new Error(`Unable to start rclone: ${err.message}`)));
+      child.once('error', (err: NodeJS.ErrnoException) => {
+        let message = `Unable to start rclone: ${err.message}`;
+        // EACCES: it's a folder, or a file that isn't executable.
+        if (binary.includes('/') && ['ENOENT', 'EACCES'].includes(err.code ?? '')) {
+          message = `There's no rclone executable at ${binary}.`;
+        } else if (err.code === 'ENOENT') {
+          message = "Alto needs rclone, but it isn't installed. Install rclone, then open Alto again.";
+        }
+        reject(new Error(message));
+      });
       child.once('exit', (code) => reject(new Error(`rclone exited during startup (code ${code}).\n${output.trim()}`)));
     });
     spawnError.catch(() => {});
