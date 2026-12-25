@@ -211,7 +211,6 @@ export function AddFolderDialog({
                 data-field="new-folder-name"
                 onChanged={setNewFolder}
                 onEntryActivated={createFolder}
-                suffixWidget={creating.busy && <GtkSpinner spinning valign="center" />}
               />
             </AdwPreferencesGroup>
             {newFolderError && <GtkLabel className="caption error" wrap xalign={0} label={newFolderError} />}
