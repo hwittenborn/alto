@@ -32,6 +32,13 @@ app.setPath('userData', configDir());
 app.setPath('sessionData', path.join(cacheDir(), 'session'));
 app.setPath('crashDumps', path.join(cacheDir(), 'crashes'));
 
+const { FLATPAK_ID, XDG_RUNTIME_DIR } = process.env;
+if (FLATPAK_ID && XDG_RUNTIME_DIR) {
+  // Chromium writes the tray icon to a file in here and has the panel load it,
+  // which it can't from the Flatpak's private /tmp. The desktop shares this folder.
+  process.env.TMPDIR = path.join(XDG_RUNTIME_DIR, 'app', FLATPAK_ID);
+}
+
 const startInBackground = process.argv.includes('--background');
 
 // app.exit(), not app.quit(): quitting is asynchronous, and startup would still
