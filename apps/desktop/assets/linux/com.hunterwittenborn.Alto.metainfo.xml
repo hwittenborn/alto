@@ -44,7 +44,7 @@
     <control>keyboard</control>
     <control>touch</control>
   </supports>
-  <!-- Made by the website: apps/website/src/media/shots.tsx. -->
+  <!-- Made by the website: apps/website/src/media/shots.tsx -->
   <screenshots>
     <screenshot type="default">
       <caption>See all of your accounts and folders in one place</caption>
