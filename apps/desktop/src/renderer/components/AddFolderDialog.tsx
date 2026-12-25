@@ -66,6 +66,10 @@ export function AddFolderDialog({
       onAdded(id);
     },
   );
+  const cancel = () => {
+    void alto.cancelAddFolder();
+    onClosed();
+  };
   const { busy } = adding;
   const submit = async () => localPath.trim() !== '' && adding.run();
 
@@ -100,7 +104,7 @@ export function AddFolderDialog({
         title="Add Folder"
         contentWidth={460}
         followsContentSize
-        onClosed={onClosed}
+        onClosed={cancel}
         onHidden={reset}
       >
         <AdwToolbarView
@@ -109,7 +113,7 @@ export function AddFolderDialog({
               showStartTitleButtons={false}
               showEndTitleButtons={false}
               titleWidget={<GtkWindowTitle title="Add Folder" subtitle={remote} />}
-              start={<GtkButton label="Cancel" onClicked={onClosed} />}
+              start={<GtkButton label="Cancel" onClicked={cancel} />}
               end={
                 <GtkButton
                   className="suggested-action text-button"
