@@ -9,7 +9,7 @@ const github = await GitHub.create({ owner, repo, token: process.env.GITHUB_TOKE
 
 async function load() {
   const manifest = await Manifest.fromManifest(github, github.repository.defaultBranch);
-  manifest.plugins.push(metainfoPlugin);
+  manifest.plugins.push(metainfoPlugin(manifest.repositoryConfig['.'].changelogSections));
   return manifest;
 }
 
