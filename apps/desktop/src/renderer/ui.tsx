@@ -26,7 +26,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   return (
     <ToastContext.Provider value={show}>
-      <AdwToastOverlay toastRef={ref} style={{ height: '100%' }}>
+      {/* As tall as the window at most, however long the page in it: that scrolls. */}
+      <AdwToastOverlay toastRef={ref} style={{ height: '100%', minHeight: 0, gridTemplateRows: 'minmax(0, 1fr)' }}>
         {children}
       </AdwToastOverlay>
     </ToastContext.Provider>

@@ -624,7 +624,7 @@ function Shell() {
         // No accounts: logging in to one is the whole window.
         <LoginPage menu={mainMenu} onLoggedIn={select} />
       ) : (
-        <AdwBreakpointBin breakpoints={breakpoints} style={{ height: '100%' }}>
+        <AdwBreakpointBin breakpoints={breakpoints} style={{ height: '100%', gridTemplateRows: 'minmax(0, 1fr)' }}>
           <AdwNavigationSplitView
             style={{ height: '100%' }}
             collapsed={collapsed}
