@@ -13,7 +13,7 @@ import {
   progressFraction,
   validateExclusionPattern,
 } from '@alto/core';
-import { useAlto, useExclusions, useFolder, useHomeDir } from '@alto/react';
+import { useAlto, useAltoState, useExclusions, useFolder, useHomeDir } from '@alto/react';
 import { ListItem } from '@expo/ui';
 import { Button, Icon, Switch, Text, TextButton } from '@expo/ui/jetpack-compose';
 import { fillMaxWidth, padding } from '@expo/ui/jetpack-compose/modifiers';
@@ -31,13 +31,14 @@ import { StatusIcon } from '../../components/StatusIcon';
 
 function StatusRow({ folder }: { folder: FolderView }) {
   const { phase, message, lastCheckedAt } = folder.runtime;
+  const held = useAltoState((s) => s.held);
   const progress = activeProgress(folder);
   const failed = phase === 'offline' || phase === 'error';
   return (
     <Panel
-      start={<StatusIcon status={folderStatusIcon(folder)} />}
+      start={<StatusIcon status={folderStatusIcon(folder, held)} />}
       // How much is done stays readable, unlike the names of the files flying by.
-      title={progress ? (progressBytesText(progress) ?? progressCountText(progress)) : folderStatusText(folder)}
+      title={progress ? (progressBytesText(progress) ?? progressCountText(progress)) : folderStatusText(folder, held)}
       detail={failed ? message : lastCheckedAt !== null ? lastCheckedText(lastCheckedAt) : 'Not checked yet'}
       progress={progress && progressFraction(progress)}
       detailLines={3}

@@ -1,21 +1,33 @@
-import { type AltoState, AttentionTracker, rcloneErrorKind } from '@alto/core';
+import { type AltoState, AttentionTracker, type FolderRuntime, rcloneErrorKind } from '@alto/core';
 import { native } from './native';
+
+const settled = ({ phase, lastCheckedAt }: FolderRuntime) =>
+  phase === 'paused' || (phase === 'idle' && lastCheckedAt !== null);
 
 /** Shows Android notifications for what needs the user, and takes them back once it's settled. */
 export function createNotices(): (state: AltoState) => void {
   const attention = new AttentionTracker();
   const folders = new Set<string>();
   const accounts = new Set<string>();
+  // Android keeps notifications when it stops Alto, so any of these may have one from before.
+  let earlier: { folders: Set<string>; accounts: Set<string> } | null = null;
 
   return (state) => {
+    if (!state.ready) return;
+    earlier ??= {
+      folders: new Set(state.folders.map((f) => f.id)),
+      accounts: new Set(state.folders.map((f) => f.remote)),
+    };
     for (const { folderId, kind, title, body } of attention.update(state)) {
       native.showNotice(`folder:${folderId}`, kind, title, body, `alto:///folder/${folderId}`);
       folders.add(folderId);
     }
-    for (const id of folders) {
-      if (state.folders.find((f) => f.id === id)?.runtime.issues.some((issue) => issue.kind !== 'error')) continue;
+    for (const id of new Set([...folders, ...earlier.folders])) {
+      const runtime = state.folders.find((f) => f.id === id)?.runtime;
+      if (runtime?.lastCheckedAt === null || runtime?.issues.some((issue) => issue.kind !== 'error')) continue;
       native.cancelNotice(`folder:${id}`);
       folders.delete(id);
+      earlier.folders.delete(id);
     }
 
     for (const { remote, runtime } of state.folders) {
@@ -26,12 +38,13 @@ export function createNotices(): (state: AltoState) => void {
       native.showNotice(`account:${remote}`, 'sign-in', `Unable to sign in to ${remote}`, body, url);
       accounts.add(remote);
     }
-    for (const remote of accounts) {
+    for (const remote of new Set([...accounts, ...earlier.accounts])) {
       // While it checks again there's nothing to tell yet.
       const mine = state.folders.filter((f) => f.remote === remote);
-      if (!mine.every((f) => f.runtime.phase === 'idle' || f.runtime.phase === 'paused')) continue;
+      if (!mine.every((f) => settled(f.runtime))) continue;
       native.cancelNotice(`account:${remote}`);
       accounts.delete(remote);
+      earlier.accounts.delete(remote);
     }
   };
 }
