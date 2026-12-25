@@ -5,6 +5,14 @@
  */
 import type { AltoState } from '@alto/core';
 
+/** The switches in Preferences that Alto itself follows. */
+export interface Settings {
+  syncOnMetered: boolean;
+  syncWhileRoaming: boolean;
+  /** Also while the power saver is on. */
+  pauseOnLowBattery: boolean;
+}
+
 export interface AppInfo {
   version: string;
   configDir: string;
@@ -13,6 +21,9 @@ export interface AppInfo {
   rclonePath: string;
   /** This is an ARM64 build, and the notice about it being in beta hasn't been closed yet. */
   showArm64Notice: boolean;
+  settings: Settings;
+  /** Alto only knows about the network and the battery on Linux. */
+  knowsConditions: boolean;
 }
 
 /** Fire-and-forget messages (renderer -> main) */
@@ -23,6 +34,7 @@ export type RequestChannels = {
   'window:set-decoration-insets': (top: number, right: number, bottom: number, left: number) => void;
   'app:quit': () => void;
   'app:arm64-notice-shown': () => void;
+  'app:set-setting': (name: keyof Settings, value: boolean) => void;
 };
 
 /** Request-response channels (renderer -> main, returns Promise) */

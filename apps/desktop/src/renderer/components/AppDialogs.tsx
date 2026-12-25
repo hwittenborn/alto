@@ -12,7 +12,7 @@ import {
   GtkWindowTitle,
 } from '@gtk-js/adwaita';
 import { useEffect, useState } from 'react';
-import type { AppInfo } from '@/ipc-shared';
+import type { AppInfo, Settings } from '@/ipc-shared';
 import { host } from '../ui';
 
 declare const ALTO_RELEASE_NOTES: string;
@@ -52,6 +52,14 @@ export function PreferencesDialog({ visible, onClosed }: { visible: boolean; onC
     if (visible) void host.info().then(setInfo);
   }, [visible]);
 
+  const setting = (name: keyof Settings) => ({
+    active: info?.settings[name] ?? false,
+    onActiveChanged: (value: boolean) => {
+      host.setSetting(name, value);
+      setInfo((i) => (i ? { ...i, settings: { ...i.settings, [name]: value } } : i));
+    },
+  });
+
   return (
     <AdwDialog visible={visible} title="Preferences" contentWidth={480} contentHeight={460} onClosed={onClosed}>
       <AdwToolbarView
@@ -69,6 +77,21 @@ export function PreferencesDialog({ visible, onClosed }: { visible: boolean; onC
                 }}
               />
             </AdwPreferencesGroup>
+            {info?.knowsConditions && (
+              <AdwPreferencesGroup title="When to Sync">
+                <AdwSwitchRow
+                  title="Sync on Metered Networks"
+                  subtitle="Like a phone's hotspot, or others where data is limited"
+                  {...setting('syncOnMetered')}
+                />
+                <AdwSwitchRow title="Sync While Roaming" {...setting('syncWhileRoaming')} />
+                <AdwSwitchRow
+                  title="Pause When the Battery Is Low"
+                  subtitle="And while Power Saver is on, unless it's plugged in"
+                  {...setting('pauseOnLowBattery')}
+                />
+              </AdwPreferencesGroup>
+            )}
             <AdwPreferencesGroup title="rclone">
               <AdwActionRow title="Version" subtitle={rcloneVersion ?? '—'} className="property" />
               <AdwActionRow title="Program" subtitle={info?.rclonePath ?? '—'} className="property" />

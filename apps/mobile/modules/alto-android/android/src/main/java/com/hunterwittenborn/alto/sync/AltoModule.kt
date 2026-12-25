@@ -88,10 +88,12 @@ class AltoModule : Module() {
 
     // --- syncing in the background
 
-    Function("getWaitingFor") { Conditions.waitingFor(context) }
+    Function("getWaitingFor") {
+      Conditions.waitingFor(context)?.let { mapOf("reason" to it.reason, "skippable" to it.skippable) }
+    }
     Function("getSettings") {
       val preferences = Preferences(context)
-      listOf("mobileData", "onlyCharging", "startOnBoot").associateWith { preferences[it] }
+      listOf("mobileData", "roaming", "onlyCharging", "pauseOnLowBattery", "startOnBoot").associateWith { preferences[it] }
     }
     Function("setSetting") { name: String, value: Boolean ->
       Preferences(context)[name] = value

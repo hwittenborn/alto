@@ -45,10 +45,17 @@ export default function SettingsPage() {
   return (
     <Screen title="Settings" back>
       <SectionHeader>When to sync</SectionHeader>
-      <ListItem supportingText="Otherwise, Alto only syncs on Wi-Fi" trailing={toggle('mobileData')}>
+      <ListItem supportingText="And metered Wi-Fi, like another phone’s hotspot" trailing={toggle('mobileData')}>
         Use mobile data
       </ListItem>
+      {settings.mobileData && <ListItem trailing={toggle('roaming')}>Also while roaming</ListItem>}
       <ListItem trailing={toggle('onlyCharging')}>Only while charging</ListItem>
+      <ListItem
+        supportingText="And while Battery Saver is on, unless it’s plugged in"
+        trailing={toggle('pauseOnLowBattery')}
+      >
+        Pause when the battery is low
+      </ListItem>
       <ListItem trailing={toggle('startOnBoot')}>Start when the phone starts</ListItem>
       <SectionHeader>About</SectionHeader>
       <ListItem supportingText="In Android’s settings" onPress={() => void Linking.openSettings()}>

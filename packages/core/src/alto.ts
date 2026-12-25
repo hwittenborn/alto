@@ -82,6 +82,8 @@ export class Alto {
   private readonly logins = new Map<string, LoginView & { abort: AbortController }>();
   private notifyScheduled = false;
   private started = false;
+  /** What syncing waits for. `state.held` says so too, except while "Sync now" goes ahead anyway. */
+  private waiting: { reason: string | null; skippable: boolean } = { reason: null, skippable: false };
 
   constructor(options: AltoOptions) {
     this.rclone = options.rclone;
@@ -125,8 +127,15 @@ export class Alto {
   /**
    * Hold off syncing, with the reason to show ("Waiting for Wi-Fi"), or carry
    * on with null. Everything else keeps working. Can be called before `start()`.
+   * `skippable`: "Sync now" still syncs everything once.
    */
-  async setHeld(held: string | null): Promise<void> {
+  async setHeld(reason: string | null, skippable = false): Promise<void> {
+    if (reason === this.waiting.reason) return;
+    this.waiting = { reason, skippable };
+    await this.hold(reason);
+  }
+
+  private async hold(held: string | null): Promise<void> {
     const before = this.store.getState();
     if (before.held === held) return;
     this.setState({ held });
@@ -135,6 +144,18 @@ export class Alto {
     if (held === null) this.engine.start();
     else await this.engine.stop();
     this.notify();
+  }
+
+  /** Before syncing on request: don't wait, if that's allowed, until everything is synced. */
+  private async stopWaiting(): Promise<void> {
+    const { waiting } = this;
+    if (!waiting.skippable || !this.store.getState().ready || this.store.getState().held === null) return;
+    await this.hold(null);
+    void (async () => {
+      do await delay(500);
+      while (this.engine.active && this.waiting === waiting);
+      if (this.waiting === waiting) await this.hold(waiting.reason);
+    })();
   }
 
   async stop(): Promise<void> {
@@ -567,12 +588,14 @@ export class Alto {
   }
 
   async syncNow(folderId?: string): Promise<void> {
+    await this.stopWaiting();
     if (folderId) this.engine.requestSync(folderId, 0);
     else this.engine.syncAll();
   }
 
   /** Sync every folder of one remote. */
   async syncRemote(name: string): Promise<void> {
+    await this.stopWaiting();
     this.engine.syncAll(name);
   }
 }

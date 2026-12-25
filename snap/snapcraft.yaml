@@ -49,6 +49,10 @@ apps:
       - network
       - network-bind
       - browser-support
+      # When to sync: the battery, and whether the network is metered (the
+      # desktop's portal only tells snaps with network-status).
+      - upower-observe
+      - network-status
 
 parts:
   alto:

@@ -30,7 +30,7 @@ import { FolderList } from './components/FolderList';
 import { FolderPage } from './components/FolderPage';
 import { LoginDialog, LoginPage } from './components/LoginDialog';
 import { buildMainMenu, Sidebar } from './components/Sidebar';
-import { host, ToastProvider, useRetained, useToast } from './ui';
+import { host, ToastProvider, useRetained, useToast, WaitingBanner } from './ui';
 
 const client = createAltoClient(window.altoTransport);
 // The application icon, by name like an icon theme's, for the about dialog and the welcome on the login page.
@@ -202,6 +202,7 @@ function sidebarMotionParts(
     }
     for (const center of [
       ...all(toolbar, ':scope > .top-bar .gtk-headerbar .gtk-center-layout-center'),
+      ...all(toolbar, ':scope > .top-bar .gtk-banner .heading'),
       ...all(toolbar, ':scope > :not(.top-bar):not(.bottom-bar)'),
     ]) {
       parts.push({ element: center, full: shift(edge / 2), rail: shift(0) });
@@ -322,14 +323,22 @@ function RemoteContent({ remoteName, stack, setStack, collapsed, sidebarButton, 
         <AdwToolbarView
           style={{ height: '100%' }}
           topBars={
-            <AdwHeaderBar
-              showStartTitleButtons={collapsed}
-              start={sidebarButton}
-              titleWidget={<GtkWindowTitle title={remoteName} subtitle={remote?.account ?? undefined} />}
-              end={
-                <GtkMenuButton iconName="OpenMenu" hasFrame={false} menuModel={remoteMenu} tooltipText="Account Menu" />
-              }
-            />
+            <>
+              <AdwHeaderBar
+                showStartTitleButtons={collapsed}
+                start={sidebarButton}
+                titleWidget={<GtkWindowTitle title={remoteName} subtitle={remote?.account ?? undefined} />}
+                end={
+                  <GtkMenuButton
+                    iconName="OpenMenu"
+                    hasFrame={false}
+                    menuModel={remoteMenu}
+                    tooltipText="Account Menu"
+                  />
+                }
+              />
+              <WaitingBanner />
+            </>
           }
           content={
             <FolderList
@@ -438,27 +447,30 @@ function FolderPageView({
     <AdwToolbarView
       style={{ height: '100%' }}
       topBars={
-        <AdwHeaderBar
-          showStartTitleButtons={collapsed}
-          start={sidebarButton}
-          titleWidget={
-            <GtkWindowTitle
-              title={baseName(folder.localPath) || formatLocalPath(folder.localPath, home)}
-              subtitle={`${remoteName}:${formatRemotePath(folder.remotePath)}`}
-            />
-          }
-          end={
-            <>
-              <GtkButton
-                iconName="ViewRefresh"
-                hasFrame={false}
-                tooltipText="Sync Now"
-                onClicked={() => void alto.syncNow(folder.id)}
+        <>
+          <AdwHeaderBar
+            showStartTitleButtons={collapsed}
+            start={sidebarButton}
+            titleWidget={
+              <GtkWindowTitle
+                title={baseName(folder.localPath) || formatLocalPath(folder.localPath, home)}
+                subtitle={`${remoteName}:${formatRemotePath(folder.remotePath)}`}
               />
-              <GtkMenuButton iconName="OpenMenu" hasFrame={false} menuModel={menu} tooltipText="Folder Menu" />
-            </>
-          }
-        />
+            }
+            end={
+              <>
+                <GtkButton
+                  iconName="ViewRefresh"
+                  hasFrame={false}
+                  tooltipText="Sync Now"
+                  onClicked={() => void alto.syncNow(folder.id)}
+                />
+                <GtkMenuButton iconName="OpenMenu" hasFrame={false} menuModel={menu} tooltipText="Folder Menu" />
+              </>
+            }
+          />
+          <WaitingBanner />
+        </>
       }
       content={<FolderPage folder={folder} />}
     />

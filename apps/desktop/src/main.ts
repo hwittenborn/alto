@@ -16,6 +16,7 @@ import { hostname } from 'node:os';
 import path from 'node:path';
 import ipc from '@/ipc-main';
 import type { MainEvents } from '@/ipc-shared';
+import { type Conditions, waitingFor, watchConditions } from './main/conditions';
 import { assetPath, bundledRclone, cacheDir, configDir } from './main/paths';
 import { isAutostartEnabled, loadPreferences, savePreferences, setAutostart } from './main/preferences';
 import { AltoTray } from './main/tray';
@@ -39,6 +40,7 @@ let alto: Alto | null = null;
 let daemon: RcloneDaemon | null = null;
 let storage: SqliteStorage | null = null;
 let tray: AltoTray | null = null;
+let conditions: Conditions = {};
 let quitting = false;
 let startupError: string | null = null;
 /** The rclone binary Alto runs: `$ALTO_RCLONE`, or the one bundled with it. */
@@ -52,6 +54,11 @@ function currentState(): AltoState | null {
   if (!alto) return null;
   const state = alto.store.getState();
   return startupError ? { ...state, error: startupError } : state;
+}
+
+function applyConditions(): void {
+  const waiting = waitingFor(conditions, loadPreferences());
+  void alto?.setHeld(waiting?.reason ?? null, waiting?.skippable);
 }
 
 function showWindow(): void {
@@ -217,7 +224,13 @@ function registerIpc(): void {
     autostart: isAutostartEnabled(),
     rclonePath,
     showArm64Notice: process.platform === 'linux' && process.arch === 'arm64' && !loadPreferences().arm64NoticeShown,
+    settings: loadPreferences(),
+    knowsConditions: process.platform === 'linux',
   }));
+  ipc.on('app:set-setting', (_e, name, value) => {
+    savePreferences({ ...loadPreferences(), [name]: value });
+    applyConditions();
+  });
   ipc.on('app:arm64-notice-shown', () => savePreferences({ ...loadPreferences(), arm64NoticeShown: true }));
   ipc.handle('app:set-autostart', async (_e, enabled) => setAutostart(enabled));
 }
@@ -297,6 +310,12 @@ async function startAlto(binary: string, storage: AltoStorage): Promise<void> {
     alto?.store.setState({ error: startupError });
   });
 
+  if (process.platform === 'linux') {
+    await watchConditions((now) => {
+      conditions = now;
+      applyConditions();
+    }).catch((err: Error) => console.warn(`Unable to follow the network and the battery: ${err.message}`));
+  }
   await alto.start();
 }
 
