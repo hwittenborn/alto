@@ -2,6 +2,7 @@ import { app } from 'electron';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { requestAutostart } from './background-portal';
 import { assetPath, configDir } from './paths';
 
 interface Preferences {
@@ -9,9 +10,11 @@ interface Preferences {
   backgroundNoticeShown: boolean;
   /** The notice about the ARM64 build being in beta was closed. */
   arm64NoticeShown: boolean;
+  /** In a Flatpak: what the desktop last said about starting Alto at login. There's no way to ask it. */
+  flatpakAutostart: boolean;
 }
 
-const DEFAULTS: Preferences = { backgroundNoticeShown: false, arm64NoticeShown: false };
+const DEFAULTS: Preferences = { backgroundNoticeShown: false, arm64NoticeShown: false, flatpakAutostart: false };
 
 const file = () => path.join(configDir(), 'preferences.json');
 
@@ -37,6 +40,7 @@ function autostartPath(): string {
 }
 
 export function isAutostartEnabled(): boolean {
+  if (process.env.FLATPAK_ID) return loadPreferences().flatpakAutostart;
   try {
     readFileSync(autostartPath());
     return true;
@@ -45,8 +49,21 @@ export function isAutostartEnabled(): boolean {
   }
 }
 
-/** Start Alto in the background at login (XDG autostart). */
-export function setAutostart(enabled: boolean): boolean {
+/** Start Alto in the background at login, or stop doing so. Resolves with whether it will. */
+export async function setAutostart(enabled: boolean): Promise<boolean> {
+  if (!process.env.FLATPAK_ID) return writeAutostart(enabled);
+  // A Flatpak can't write to the autostart folder: it has to ask the desktop.
+  try {
+    const flatpakAutostart = await requestAutostart(enabled);
+    savePreferences({ ...loadPreferences(), flatpakAutostart });
+  } catch (error) {
+    console.error('Could not change whether Alto starts at login:', error);
+  }
+  return isAutostartEnabled();
+}
+
+/** XDG autostart. */
+function writeAutostart(enabled: boolean): boolean {
   const target = autostartPath();
   if (!enabled) {
     rmSync(target, { force: true });
