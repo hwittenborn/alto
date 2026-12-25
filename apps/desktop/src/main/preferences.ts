@@ -10,11 +10,9 @@ interface Preferences {
   backgroundNoticeShown: boolean;
   /** The notice about the ARM64 build being in beta was closed. */
   arm64NoticeShown: boolean;
-  /** In a Flatpak: what the desktop last said about starting Alto at login. There's no way to ask it. */
-  flatpakAutostart: boolean;
 }
 
-const DEFAULTS: Preferences = { backgroundNoticeShown: false, arm64NoticeShown: false, flatpakAutostart: false };
+const DEFAULTS: Preferences = { backgroundNoticeShown: false, arm64NoticeShown: false };
 
 const file = () => path.join(configDir(), 'preferences.json');
 
@@ -35,18 +33,30 @@ export function savePreferences(prefs: Preferences): void {
 const AUTOSTART_FILE = 'alto.desktop';
 
 function autostartPath(): string {
+  const flatpakId = process.env.FLATPAK_ID;
+  if (flatpakId) {
+    // `XDG_CONFIG_HOME` is the Flatpak's own folder. The portal writes to the desktop's.
+    const base = process.env.HOST_XDG_CONFIG_HOME ?? path.join(homedir(), '.config');
+    return path.join(base, 'autostart', `${flatpakId}.desktop`);
+  }
   const base = process.env.XDG_CONFIG_HOME ?? path.join(homedir(), '.config');
   return path.join(base, 'autostart', AUTOSTART_FILE);
 }
 
-export function isAutostartEnabled(): boolean {
-  if (process.env.FLATPAK_ID) return loadPreferences().flatpakAutostart;
+function hasAutostartFile(): boolean {
   try {
-    readFileSync(autostartPath());
-    return true;
+    // Some desktops turn an entry off with these instead of deleting it.
+    return !/^(Hidden=true|X-GNOME-Autostart-enabled=false)\s*$/m.test(readFileSync(autostartPath(), 'utf8'));
   } catch {
     return false;
   }
+}
+
+/** Whether Alto starts in the background at login. */
+export async function isAutostartEnabled(): Promise<boolean> {
+  if (!hasAutostartFile()) return false;
+  // The file stays when a Flatpak loses its permission to run in the background, but asking again gets refused.
+  return process.env.FLATPAK_ID ? setAutostart(true) : true;
 }
 
 /** Start Alto in the background at login, or stop doing so. Resolves with whether it will. */
@@ -54,12 +64,11 @@ export async function setAutostart(enabled: boolean): Promise<boolean> {
   if (!process.env.FLATPAK_ID) return writeAutostart(enabled);
   // A Flatpak can't write to the autostart folder: it has to ask the desktop.
   try {
-    const flatpakAutostart = await requestAutostart(enabled);
-    savePreferences({ ...loadPreferences(), flatpakAutostart });
+    return await requestAutostart(enabled);
   } catch (error) {
-    console.error('Could not change whether Alto starts at login:', error);
+    console.error('Could not ask the desktop to start Alto at login:', error);
+    return hasAutostartFile();
   }
-  return isAutostartEnabled();
 }
 
 /** XDG autostart. */

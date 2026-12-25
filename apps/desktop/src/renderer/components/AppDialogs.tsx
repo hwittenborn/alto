@@ -46,10 +46,13 @@ export function AboutDialog({ visible, onClosed }: { visible: boolean; onClosed(
 
 export function PreferencesDialog({ visible, onClosed }: { visible: boolean; onClosed(): void }) {
   const [info, setInfo] = useState<AppInfo | null>(null);
+  const [autostart, setAutostart] = useState(false);
   const rcloneVersion = useAltoState((s) => s.rcloneVersion);
 
   useEffect(() => {
-    if (visible) void host.info().then(setInfo);
+    if (!visible) return;
+    void host.info().then(setInfo);
+    void host.autostart().then(setAutostart);
   }, [visible]);
 
   return (
@@ -63,10 +66,8 @@ export function PreferencesDialog({ visible, onClosed }: { visible: boolean; onC
               <AdwSwitchRow
                 title="Run in Background"
                 subtitle="Start Alto when you log in and keep syncing without a window"
-                active={info?.autostart ?? false}
-                onActiveChanged={(active) => {
-                  void host.setAutostart(active).then((autostart) => setInfo((i) => (i ? { ...i, autostart } : i)));
-                }}
+                active={autostart}
+                onActiveChanged={(active) => void host.setAutostart(active).then(setAutostart)}
               />
             </AdwPreferencesGroup>
             <AdwPreferencesGroup title="rclone">

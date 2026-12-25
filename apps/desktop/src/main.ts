@@ -214,11 +214,11 @@ function registerIpc(): void {
   ipc.handle('app:get-info', async () => ({
     version: app.getVersion(),
     configDir: configDir(),
-    autostart: isAutostartEnabled(),
     rclonePath,
     showArm64Notice: process.platform === 'linux' && process.arch === 'arm64' && !loadPreferences().arm64NoticeShown,
   }));
   ipc.on('app:arm64-notice-shown', () => savePreferences({ ...loadPreferences(), arm64NoticeShown: true }));
+  ipc.handle('app:get-autostart', isAutostartEnabled);
   ipc.handle('app:set-autostart', async (_e, enabled) => setAutostart(enabled));
 }
 

@@ -8,7 +8,6 @@ import type { AltoState } from '@alto/core';
 export interface AppInfo {
   version: string;
   configDir: string;
-  autostart: boolean;
   /** Path of the rclone binary in use. */
   rclonePath: string;
   /** This is an ARM64 build, and the notice about it being in beta hasn't been closed yet. */
@@ -33,6 +32,7 @@ export type RequestResponseChannels = {
   'shell:open-path': (path: string) => Promise<void>;
   'shell:open-url': (url: string) => Promise<void>;
   'app:get-info': () => Promise<AppInfo>;
+  'app:get-autostart': () => Promise<boolean>;
   'app:set-autostart': (enabled: boolean) => Promise<boolean>;
 };
 
