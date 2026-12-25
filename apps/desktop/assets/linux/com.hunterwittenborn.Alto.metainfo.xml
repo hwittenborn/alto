@@ -65,6 +65,42 @@
   </screenshots>
   <!-- Each release's PR adds its notes, like the changelog (packages/release) -->
   <releases>
+    <release version="0.14.0" date="2026-12-25">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Add Android app</li>
+          <li>Add ARM64 packages for Linux</li>
+          <li>Add details and screenshots for Flathub</li>
+          <li>Add Jottacloud support</li>
+          <li>Allow building without a bundled rclone</li>
+          <li>Create folders in parallel</li>
+          <li>Name the launcher and icon after the app's ID</li>
+          <li>Start at login from a Flatpak</li>
+          <li>Use the slogan "Sync all of your cloud storage in one place"</li>
+          <li>Website: generate pictures of Alto for the Snap Store, link previews and README</li>
+          <li>Website: list every provider on the homepage</li>
+          <li>Website: show unreleased changes at the top of the changelog</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Don't format the build file release-please rewrites</li>
+          <li>Keep New Folder open until the folder is created</li>
+          <li>Log when asking the desktop to start Alto at login</li>
+          <li>Only answer the config questions each provider is expected to ask</li>
+          <li>Only show syncing once there's something to sync</li>
+          <li>Show Google Drive's current logo</li>
+          <li>Show the tray icon in a Flatpak</li>
+          <li>Show what a folder waits for, and clear old notifications</li>
+          <li>Start even if the autostart file can't be renamed</li>
+          <li>Stop adding a folder when it's cancelled</li>
+          <li>Stop OneDrive logins from hanging on hidden drives</li>
+          <li>Stop the window from jittering while it's resized on Wayland</li>
+          <li>Website: make the Snap Store banner exactly 3:1</li>
+          <li>Website: render bold text in the changelog</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.13.0" date="2026-11-17">
       <description>
         <p>Added</p>
