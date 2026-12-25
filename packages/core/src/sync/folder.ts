@@ -111,6 +111,9 @@ const PARTIAL_SETTLE_CHECKS = 10;
 /** A side's snapshot that no item matches: the item counts as changed on that side. */
 const CHANGED: SideSnapshot = { size: -2, mtime: -2 };
 
+/** For folders, only that they're there matters: their sizes and times are never compared. */
+const FOLDER: BaselineEntry = { isDir: true, local: { size: -1, mtime: 0 }, remote: { size: -1, mtime: 0 } };
+
 function sameState(a: ItemState | null, b: ItemState | null): boolean {
   if (a === null || b === null) return a === b;
   if (a.isDir !== b.isDir) return false;
@@ -692,17 +695,22 @@ export class SyncFolder {
         }
       }
 
-      // 2. Folders, parents first.
+      // 2. Folders, parents first: all those at the same depth together.
       const mkdirs = actions
         .filter((a): a is Extract<PlanAction, { type: 'mkdir' }> => a.type === 'mkdir')
         .sort((a, b) => depth(a.path) - depth(b.path));
+      let level = 0;
       for (const a of mkdirs) {
-        await guarded(a.path, a.side === 'local' ? 'mkdir-local' : 'mkdir-remote', async () => {
-          await this.deps.rclone.mkdir(this.fs(a.side), a.path, { signal });
-          const [l, r] = await Promise.all([this.statSide('local', a.path), this.statSide('remote', a.path)]);
-          if (l?.isDir && r?.isDir) this.setBaseline(a.path, baselineEntry(l, r));
-        });
+        if (depth(a.path) > level) await queue.onIdle();
+        level = depth(a.path);
+        void queue.add(() =>
+          guarded(a.path, a.side === 'local' ? 'mkdir-local' : 'mkdir-remote', async () => {
+            await this.deps.rclone.mkdir(this.fs(a.side), a.path, { signal });
+            this.setBaseline(a.path, FOLDER);
+          }),
+        );
       }
+      await queue.onIdle();
       // File replaced by a folder on the other side: swap before filling it.
       for (const a of actions) {
         if (a.type !== 'replace' || !a.source.isDir) continue;
@@ -714,8 +722,7 @@ export class SyncFolder {
           }
           await this.deleteFile(a.side, a.path);
           await this.deps.rclone.mkdir(this.fs(a.side), a.path, { signal });
-          const [l, r] = await Promise.all([this.statSide('local', a.path), this.statSide('remote', a.path)]);
-          if (l?.isDir && r?.isDir) this.setBaseline(a.path, baselineEntry(l, r));
+          this.setBaseline(a.path, FOLDER);
         });
       }
       await this.flushBaseline();
