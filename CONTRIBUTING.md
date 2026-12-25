@@ -118,8 +118,8 @@ Then, outside of `providers.ts`:
 
 ## Pictures of Alto
 
-The Snap Store's banner and screenshots, the link previews and README.md's screenshot are made by the website, from
-the same live UI its homepage shows, so they stay current with the app. Each is listed in
+The Snap Store's banner and screenshots, Flathub's screenshots, the link previews and README.md's screenshot are made by
+the website, from the same live UI its homepage shows, so they stay current with the app. Each is listed in
 `apps/website/src/media/shots.tsx`, as a page at `/media/shot/<id>`.
 
 - `npm run dev --workspace @alto/website` serves each one as `/media/<id>.png`, captured as you load it, so you can

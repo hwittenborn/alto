@@ -14,13 +14,19 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+        working-directory: .github/release-please
       # Keeps the release PR up to date, and creates the tag and GitHub release
       # once it's merged.
-      - uses: googleapis/release-please-action@v5
+      - run: node run.mjs
         id: release
-        with:
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
+        working-directory: .github/release-please
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   build:
     needs: release-please

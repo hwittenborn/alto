@@ -124,6 +124,9 @@ function preview({ width, height }: { width: number; height: number }): ReactNod
 const SNAP_MAX = 2 * 1024 * 1024;
 // 1944×648: the store only takes exactly 3:1, and a fraction of a CSS pixel can't be captured.
 const BANNER = { width: 1296, height: 432, scale: 1.5, maxBytes: SNAP_MAX };
+// Flathub asks for just the window with its shadow, at most 1000×700.
+const FLATHUB = { width: 1000, height: 700, scale: 2 };
+const FLATHUB_WIN = { x: 0, y: 0, w: 1000, h: 700 };
 // 1920×1080
 const SCREENSHOT = { width: 1536, height: 864, scale: 1.25, maxBytes: SNAP_MAX };
 
@@ -240,6 +243,35 @@ export const SHOTS: Shot[] = [
         <Win box={{ x: 776, y: 268, w: 720, h: 520 }} scheme="dark" account="nextcloud" framed />
       </>
     ),
+  },
+  // In com.hunterwittenborn.Alto.metainfo.xml, with their captions.
+  {
+    id: 'flathub-1',
+    use: 'Flathub screenshot 1',
+    ...FLATHUB,
+    colorScheme: 'light',
+    body: () => <Win box={FLATHUB_WIN} />,
+  },
+  {
+    id: 'flathub-2',
+    use: 'Flathub screenshot 2',
+    ...FLATHUB,
+    colorScheme: 'light',
+    body: () => <Win box={FLATHUB_WIN} folder />,
+  },
+  {
+    id: 'flathub-3',
+    use: 'Flathub screenshot 3',
+    ...FLATHUB,
+    colorScheme: 'light',
+    body: () => <Win box={FLATHUB_WIN} conflict />,
+  },
+  {
+    id: 'flathub-4',
+    use: 'Flathub screenshot 4',
+    ...FLATHUB,
+    colorScheme: 'dark',
+    body: () => <Win box={FLATHUB_WIN} scheme="dark" account="nextcloud" />,
   },
   // Uploaded by hand: Settings → Social preview.
   {
