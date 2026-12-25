@@ -11,8 +11,14 @@ import type { ConflictReason, ItemState } from './sync/types.ts';
 
 export type StatusIcon = 'awaiting' | 'syncing' | 'synced' | 'warning' | 'offline' | 'error' | 'paused';
 
+/** What a folder waits for before it syncs (`AltoState.held`), unless it's paused or needs the user. */
+function folderWaitsFor(folder: FolderView, held: string | null): string | null {
+  return folder.runtime.phase === 'paused' || countProblems([folder]) > 0 ? null : held;
+}
+
 /** Icon to show next to a folder. */
-export function folderStatusIcon(folder: FolderView): StatusIcon {
+export function folderStatusIcon(folder: FolderView, held: string | null = null): StatusIcon {
+  if (folderWaitsFor(folder, held) !== null) return 'offline';
   const { phase, issues, lastCheckedAt } = folder.runtime;
   switch (phase) {
     case 'checking':
@@ -44,7 +50,9 @@ const opLabel: Record<TransferOp, (name: string | number) => string> = {
 };
 
 /** One-line status for a folder ("Files are synced.", "Downloading 'a.txt'…"). */
-export function folderStatusText(folder: FolderView): string {
+export function folderStatusText(folder: FolderView, held: string | null = null): string {
+  const waiting = folderWaitsFor(folder, held);
+  if (waiting !== null) return waiting;
   const { phase, message, progress, issues } = folder.runtime;
   switch (phase) {
     case 'checking':
