@@ -47,5 +47,6 @@ export const host = {
   quit: () => window.electronAPI.send('app:quit'),
   info: () => window.electronAPI.invoke('app:get-info'),
   arm64NoticeShown: () => window.electronAPI.send('app:arm64-notice-shown'),
+  autostart: () => window.electronAPI.invoke('app:get-autostart'),
   setAutostart: (enabled: boolean) => window.electronAPI.invoke('app:set-autostart', enabled),
 };
