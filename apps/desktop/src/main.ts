@@ -18,7 +18,13 @@ import ipc from '@/ipc-main';
 import type { MainEvents } from '@/ipc-shared';
 import { stopWaitingForGoogleClientFile, waitForGoogleClientFile } from './main/google-client-file';
 import { assetPath, cacheDir, configDir, defaultRclone } from './main/paths';
-import { isAutostartEnabled, loadPreferences, savePreferences, setAutostart } from './main/preferences';
+import {
+  isAutostartEnabled,
+  loadPreferences,
+  renameAutostart,
+  savePreferences,
+  setAutostart,
+} from './main/preferences';
 import { AltoTray } from './main/tray';
 
 app.setName('Alto');
@@ -27,6 +33,13 @@ app.setPath('userData', configDir());
 app.setPath('sessionData', path.join(cacheDir(), 'session'));
 app.setPath('crashDumps', path.join(cacheDir(), 'crashes'));
 
+const { FLATPAK_ID, XDG_RUNTIME_DIR } = process.env;
+if (FLATPAK_ID && XDG_RUNTIME_DIR) {
+  // Chromium writes the tray icon to a file in here and has the panel load it,
+  // which it can't from the Flatpak's private /tmp. The desktop shares this folder.
+  process.env.TMPDIR = path.join(XDG_RUNTIME_DIR, 'app', FLATPAK_ID);
+}
+
 const startInBackground = process.argv.includes('--background');
 
 // app.exit(), not app.quit(): quitting is asynchronous, and startup would still
@@ -34,6 +47,8 @@ const startInBackground = process.argv.includes('--background');
 if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 }
+
+renameAutostart();
 
 let mainWindow: BrowserWindow | null = null;
 let alto: Alto | null = null;
@@ -216,11 +231,11 @@ function registerIpc(): void {
   ipc.handle('app:get-info', async () => ({
     version: app.getVersion(),
     configDir: configDir(),
-    autostart: isAutostartEnabled(),
     rclonePath,
     showArm64Notice: process.platform === 'linux' && process.arch === 'arm64' && !loadPreferences().arm64NoticeShown,
   }));
   ipc.on('app:arm64-notice-shown', () => savePreferences({ ...loadPreferences(), arm64NoticeShown: true }));
+  ipc.handle('app:get-autostart', isAutostartEnabled);
   ipc.handle('app:set-autostart', async (_e, enabled) => setAutostart(enabled));
   ipc.handle('google:wait-client-file', async () => waitForGoogleClientFile(app.getPath('downloads')));
   ipc.handle('google:choose-client-file', async (e) => {

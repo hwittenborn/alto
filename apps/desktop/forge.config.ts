@@ -13,6 +13,10 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { writeBuildInfo } from '../../packages/node/src/build-info.ts';
 import { installedRclone, installRclone, RCLONE_VERSION } from '../../packages/node/src/rclone-install.ts';
+import { useAppId } from './scripts/linux-app-id.ts';
+
+/** The launcher and the icon are named after it, and it's the window's ID (package.json `desktopName`). */
+const APP_ID = 'com.hunterwittenborn.Alto';
 
 /** Shared by the deb and rpm packages. */
 const linuxOptions = {
@@ -26,9 +30,8 @@ const linuxOptions = {
     'never overwritten silently, and exclusion patterns are shared between all your devices.',
   homepage: 'https://github.com/hwittenborn/alto',
   categories: ['Network', 'Utility'] as ('Network' | 'Utility')[],
-  desktopTemplate: 'assets/linux/alto.desktop',
-  // Installed as /usr/share/pixmaps/alto.png (the desktop file's `Icon=alto`).
-  icon: 'assets/icons/hicolor/512x512/com.hunterwittenborn.Alto.png',
+  desktopTemplate: `assets/linux/${APP_ID}.desktop`,
+  icon: `assets/icons/hicolor/512x512/${APP_ID}.png`,
 };
 
 /**
@@ -73,6 +76,9 @@ const config: ForgeConfig = {
       writeBuildInfo();
       if (bundleRclone) for (const each of arch.split(',')) await fetchRclone(each);
     },
+    preMake: async () => {
+      if (process.platform === 'linux') await useAppId(APP_ID);
+    },
     // Bundle rclone as `resources/bin/rclone`, next to Alto's assets (src/main/paths.ts).
     packageAfterExtract: async (_config, buildPath, _electronVersion, _platform, arch) => {
       if (!bundleRclone) return;
@@ -108,7 +114,8 @@ const config: ForgeConfig = {
     new MakerRpm({ options: { ...linuxOptions, license: 'GPL-3.0-or-later' } } satisfies MakerRpmConfig),
     new MakerAppImage({
       options: {
-        name: linuxOptions.name,
+        // What it names the icon after.
+        name: APP_ID,
         bin: linuxOptions.bin,
         productName: linuxOptions.productName,
         categories: linuxOptions.categories,

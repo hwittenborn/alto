@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What software centers show about Alto. Flathub's package installs it. -->
+<component type="desktop-application">
+  <id>com.hunterwittenborn.Alto</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Alto</name>
+  <summary>Sync all of your cloud storage</summary>
+  <developer id="com.hunterwittenborn">
+    <name>Hunter Wittenborn</name>
+  </developer>
+  <description>
+    <p>Alto keeps folders on your computer in sync with your cloud storage, such as Google Drive, Dropbox, OneDrive, Proton Drive and more.</p>
+    <ul>
+      <li><em>True two-way sync.</em> New files, edits and deletions go both ways.</li>
+      <li><em>All your clouds in one place.</em> Connect as many accounts as you like, across different providers, and sync folders from all of them at once.</li>
+      <li><em>Safe across several computers.</em> Before overwriting or deleting anything, Alto checks that things haven't changed since it last looked, so a change made on another computer in the meantime is never lost.</li>
+      <li><em>Shared exclusions.</em> Skip files with <code>.gitignore</code>-style patterns in the folder's <code>.altoignore</code>. It syncs too, so every computer skips the same files.</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">com.hunterwittenborn.Alto.desktop</launchable>
+  <provides>
+    <id>com.hunterwittenborn.Celeste</id>
+  </provides>
+  <replaces>
+    <id>com.hunterwittenborn.Celeste</id>
+  </replaces>
+  <url type="homepage">https://alto.hunterwittenborn.com</url>
+  <url type="bugtracker">https://github.com/hwittenborn/alto/issues</url>
+  <url type="help">https://github.com/hwittenborn/alto/discussions</url>
+  <url type="contribute">https://github.com/hwittenborn/alto/blob/main/CONTRIBUTING.md</url>
+  <url type="vcs-browser">https://github.com/hwittenborn/alto</url>
+  <content_rating type="oars-1.1"/>
+  <branding>
+    <color type="primary" scheme_preference="light">#b5d3f6</color>
+    <color type="primary" scheme_preference="dark">#113c73</color>
+  </branding>
+  <requires>
+    <display_length compare="ge">360</display_length>
+    <internet>always</internet>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <!-- Made by the website: apps/website/src/media/shots.tsx -->
+  <screenshots>
+    <screenshot type="default">
+      <caption>See all of your accounts and folders in one place</caption>
+      <image type="source" width="2000" height="1400" scale="2">https://alto.hunterwittenborn.com/media/flathub-1.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Follow a folder as it syncs</caption>
+      <image type="source" width="2000" height="1400" scale="2">https://alto.hunterwittenborn.com/media/flathub-2.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Choose which version to keep when a file changed in both places</caption>
+      <image type="source" width="2000" height="1400" scale="2">https://alto.hunterwittenborn.com/media/flathub-3.png</image>
+    </screenshot>
+    <screenshot environment="gnome:dark">
+      <caption>Use Alto in the dark style</caption>
+      <image type="source" width="2000" height="1400" scale="2">https://alto.hunterwittenborn.com/media/flathub-4.png</image>
+    </screenshot>
+  </screenshots>
+  <!-- Each release's PR adds its notes, like the changelog (packages/release) -->
+  <releases>
+    <release version="0.13.0" date="2026-11-17">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Add Alto website</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>Snap: declare autostart desktop file so snapd launches Alto at login</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.12.0" date="2026-11-14">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Add OneDrive support</li>
+          <li>Allow custom OAuth clients for Google Drive and Dropbox</li>
+          <li>Enhance README with Snap Store badge</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.11.0" date="2026-11-13">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Publish Alto to the Snap Store</li>
+          <li>Show nightly builds' commit in the About dialog</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.10.0" date="2026-10-28">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Bundle rclone at build time and log in from the first screen</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.9.0" date="2026-10-28">
+      <description>
+        <p>Added</p>
+        <ul>
+          <li>Two-way sync between folders on this computer and Google Drive, Dropbox, Proton Drive, Nextcloud, ownCloud and WebDAV, powered by rclone's remote control API.</li>
+          <li>Changes on this computer are synced right away, and the server is checked regularly.</li>
+          <li>Safe syncing from several computers at once: every change is compared against the last synced state of each side, and files changed on both sides are never overwritten.</li>
+          <li>Conflict resolution that keeps the local version, the remote version or both.</li>
+          <li>Shared exclusion lists in .altoignore files using .gitignore syntax.</li>
+          <li>Confirmation before propagating mass deletions, and deleted local files go to the trash.</li>
+          <li>Live progress, when each folder was last checked, sync status in the panel, and notifications for conflicts.</li>
+          <li>Pausing and resuming a folder, and creating the server folder to sync into.</li>
+          <li>A sidebar that narrows to the accounts' avatars.</li>
+          <li>Rclone is set up on the first start, so there's nothing else to install.</li>
+          <li>Running in the background at login.</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
+</component>

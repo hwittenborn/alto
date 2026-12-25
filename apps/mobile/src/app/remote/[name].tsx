@@ -8,7 +8,7 @@ import {
   type RemoteView,
   usageText,
 } from '@alto/core';
-import { useAlto, useFolders, useHomeDir, useRemote } from '@alto/react';
+import { useAlto, useAltoState, useFolders, useHomeDir, useRemote } from '@alto/react';
 import { Column, Row, Text, TextButton, useMaterialColors } from '@expo/ui/jetpack-compose';
 import { fillMaxWidth, padding, weight } from '@expo/ui/jetpack-compose/modifiers';
 import add from '@expo/material-symbols/add.xml';
@@ -56,6 +56,7 @@ export default function RemotePage() {
   const homeDir = useHomeDir();
   const remote = useRemote(name);
   const folders = useFolders(name);
+  const held = useAltoState((s) => s.held);
   const [dialog, setDialog] = useState<ReactNode>(null);
   const close = () => setDialog(null);
   if (!remote) return null;
@@ -135,9 +136,9 @@ export default function RemotePage() {
             key={folder.id}
             row={{ index, count: folders.length }}
             onClick={() => router.push({ pathname: '/folder/[id]', params: { id: folder.id } })}
-            start={<StatusIcon status={folderStatusIcon(folder)} />}
+            start={<StatusIcon status={folderStatusIcon(folder, held)} />}
             title={baseName(folder.localPath)}
-            detail={folderStatusText(folder)}
+            detail={folderStatusText(folder, held)}
             progress={progress && progressFraction(progress)}
           />
         );

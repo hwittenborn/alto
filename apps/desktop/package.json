@@ -26,6 +26,7 @@
     "@gtk-js/icons-adwaita": "^0.1.6",
     "@iconify/utils": "^3.1.7",
     "chokidar": "^4.0.3",
+    "dbus-native": "^0.16.3",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "zustand": "^5.0.8"
@@ -53,5 +54,5 @@
     "unplugin-icons": "^24.0.0",
     "vite": "^8.0.10"
   },
-  "desktopName": "alto.desktop"
+  "desktopName": "com.hunterwittenborn.Alto.desktop"
 }
