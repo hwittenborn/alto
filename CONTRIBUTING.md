@@ -60,6 +60,10 @@ otherwise. Android only updates an app to one signed with the same key, so CI si
 `ALTO_SELF_UPDATE=1` adds the updater, which installs new versions from Alto's GitHub releases (`src/updates.ts`,
 `Updater.kt`). Leave it out of builds for app stores.
 
+`npm run make:aab` builds the App Bundle for Google Play instead, without the updater. CI builds one for every push to
+`main`, signed with Alto's key: download it from the run, and upload it in the Play Console. Google Play takes each
+version only once.
+
 While there are folders to sync, a foreground service keeps Alto alive. The engine only runs when there may be
 something to do: a file changed, the phone was unlocked, the connection or charger changed, or 15 minutes went by.
 Android can sleep in between (`Work.kt`). Syncing stops entirely while Alto has no access to files, since folders

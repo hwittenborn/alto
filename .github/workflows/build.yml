@@ -70,8 +70,13 @@ jobs:
           if-no-files-found: error
 
   # The Android app. Alto finds its updates by the APK attached to the release
-  # (apps/mobile/src/updates.ts).
+  # (apps/mobile/src/updates.ts). The App Bundle (.aab) is for Google Play, and
+  # is uploaded there by hand.
   android:
+    name: android (${{ matrix.package }})
+    strategy:
+      matrix:
+        package: [apk, aab]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -93,28 +98,30 @@ jobs:
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           RELEASE: ${{ inputs.release && '1' || '' }}
+          # Google Play doesn't allow apps that update themselves.
+          SELF_UPDATE: ${{ matrix.package == 'apk' && '1' || '' }}
         run: |
           if [ -z "${KEYSTORE}" ]; then
             if [ -n "${RELEASE}" ]; then
               echo '::error::There is no ANDROID_KEYSTORE secret, and a release needs its key.'
               exit 1
             fi
-            echo '::warning::There is no ANDROID_KEYSTORE secret, so the APK is signed with the development key.'
+            echo '::warning::There is no ANDROID_KEYSTORE secret, so the app is signed with the development key.'
             exit
           fi
           base64 --decode <<< "${KEYSTORE}" > "${RUNNER_TEMP}/alto.keystore"
           {
             echo "ALTO_KEYSTORE=${RUNNER_TEMP}/alto.keystore"
             echo 'ALTO_KEY_ALIAS=alto'
-            echo 'ALTO_SELF_UPDATE=1'
+            echo "ALTO_SELF_UPDATE=${SELF_UPDATE}"
           } >> "${GITHUB_ENV}"
-      - name: Build the APK
-        run: npm run make:apk
+      - name: Build the app
+        run: npm run make:${{ matrix.package }}
         env:
           ALTO_KEYSTORE_PASSWORD: ${{ github.event_name == 'push' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
       - uses: actions/upload-artifact@v7
         with:
-          path: apps/mobile/dist/*.apk
+          path: apps/mobile/dist/*.${{ matrix.package }}
           archive: false
           if-no-files-found: error
 

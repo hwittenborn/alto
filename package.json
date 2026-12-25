@@ -19,7 +19,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "mobile": "npm run start --workspace @alto/mobile --",
-    "make:apk": "npm run build:apk --workspace @alto/mobile --"
+    "make:apk": "npm run build:apk --workspace @alto/mobile --",
+    "make:aab": "npm run build:aab --workspace @alto/mobile --"
   },
   "keywords": [],
   "author": {

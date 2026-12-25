@@ -43,8 +43,11 @@ jobs:
         with:
           path: packages
           merge-multiple: true
+      # Not the App Bundle: only Google Play can do something with it.
       - name: Attach the packages to the release
-        run: gh release upload "${TAG}" packages/* --repo "${GITHUB_REPOSITORY}"
+        run: |
+          rm packages/*.aab
+          gh release upload "${TAG}" packages/* --repo "${GITHUB_REPOSITORY}"
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release-please.outputs.tag_name }}
