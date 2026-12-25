@@ -9,19 +9,19 @@ interface Installer {
 }
 
 /**
- * The deb and rpm makers name the launcher and the icons after the package,
+ * The deb and rpm makers name the launcher and the icon after the package,
  * and have no option for it. Name them after the app's ID instead, as desktops
  * expect. The package, command and `/usr/lib` folder keep the package's name.
  */
 export async function useAppId(id: string): Promise<void> {
   // Neither has types, and they're only installed on Linux.
   for (const name of ['electron-installer-debian', 'electron-installer-redhat']) {
-    const { Installer } = (await import(name)) as { Installer: { prototype: Installer } };
+    const { Installer }: { Installer: { prototype: Installer } } = await import(name);
     const { prototype } = Installer;
     for (const method of ['copyLinuxIcons', 'createDesktopFile'] as const) {
       const original = prototype[method];
       prototype[method] = function (this: Installer) {
-        return original.call(Object.create(this, { appIdentifier: { value: id } }) as Installer);
+        return original.call(Object.create(this, { appIdentifier: { value: id } }));
       };
     }
     if (!prototype.createSpec) continue;
@@ -30,7 +30,7 @@ export async function useAppId(id: string): Promise<void> {
     prototype.createSpec = async function (this: Installer) {
       await createSpec.call(this);
       const spec = await readFile(this.specPath, 'utf8');
-      const files = /(?<=^\/usr\/share\/(?:applications|icons\/hicolor\/\w+\/apps)\/)[^/]+(?=\.\w+$)/gm;
+      const files = /(?<=^\/usr\/share\/(?:applications|pixmaps)\/)[^/]+(?=\.\w+$)/gm;
       await writeFile(this.specPath, spec.replace(files, id));
     };
   }

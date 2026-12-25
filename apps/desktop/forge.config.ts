@@ -15,15 +15,8 @@ import { writeBuildInfo } from '../../packages/node/src/build-info.ts';
 import { installedRclone, installRclone, RCLONE_VERSION } from '../../packages/node/src/rclone-install.ts';
 import { useAppId } from './scripts/linux-app-id.ts';
 
-/** The launcher and the icons are named after it, and it's the window's ID (package.json `desktopName`). */
+/** The launcher and the icon are named after it, and it's the window's ID (package.json `desktopName`). */
 const APP_ID = 'com.hunterwittenborn.Alto';
-
-const icons = Object.fromEntries(
-  [16, 32, 48, 64, 128, 256, 512].map((size) => [
-    `${size}x${size}`,
-    `assets/icons/hicolor/${size}x${size}/${APP_ID}.png`,
-  ]),
-);
 
 /** Shared by the deb and rpm packages. */
 const linuxOptions = {
@@ -38,8 +31,7 @@ const linuxOptions = {
   homepage: 'https://github.com/hwittenborn/alto',
   categories: ['Network', 'Utility'] as ('Network' | 'Utility')[],
   desktopTemplate: `assets/linux/${APP_ID}.desktop`,
-  // The makers take one for each size, but their types don't.
-  icon: icons as unknown as string,
+  icon: `assets/icons/hicolor/512x512/${APP_ID}.png`,
 };
 
 /** Where the build keeps the rclone release it bundles for `arch` (`npm start` runs it from there too). */
@@ -114,14 +106,13 @@ const config: ForgeConfig = {
     new MakerRpm({ options: { ...linuxOptions, license: 'GPL-3.0-or-later' } } satisfies MakerRpmConfig),
     new MakerAppImage({
       options: {
-        // What it names the icons after.
+        // What it names the icon after.
         name: APP_ID,
         bin: linuxOptions.bin,
         productName: linuxOptions.productName,
         categories: linuxOptions.categories,
         desktopFile: linuxOptions.desktopTemplate,
-        // Its own copy, as it adds to it.
-        icon: { ...icons },
+        icon: linuxOptions.icon,
       },
     } satisfies MakerAppImageConfig),
   ],
