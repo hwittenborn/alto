@@ -17,13 +17,16 @@ import path from 'node:path';
 import ipc from '@/ipc-main';
 import type { MainEvents } from '@/ipc-shared';
 import { assetPath, bundledRclone, cacheDir, configDir } from './main/paths';
-import { isAutostartEnabled, loadPreferences, savePreferences, setAutostart } from './main/preferences';
+import {
+  isAutostartEnabled,
+  loadPreferences,
+  renameAutostart,
+  savePreferences,
+  setAutostart,
+} from './main/preferences';
 import { AltoTray } from './main/tray';
 
 app.setName('Alto');
-// Flatpak names the launcher after the app's ID, not package.json's `desktopName`.
-// Desktops match the window to its launcher by it.
-if (process.env.FLATPAK_ID) app.setDesktopName(`${process.env.FLATPAK_ID}.desktop`);
 app.setPath('userData', configDir());
 // Chromium's caches and crash reports belong in ~/.cache, not next to Alto's settings.
 app.setPath('sessionData', path.join(cacheDir(), 'session'));
@@ -36,6 +39,8 @@ const startInBackground = process.argv.includes('--background');
 if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 }
+
+renameAutostart();
 
 let mainWindow: BrowserWindow | null = null;
 let alto: Alto | null = null;
