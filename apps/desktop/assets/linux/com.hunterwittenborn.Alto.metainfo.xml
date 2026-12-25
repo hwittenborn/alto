@@ -33,7 +33,7 @@
   <content_rating type="oars-1.1"/>
   <branding>
     <color type="primary" scheme_preference="light">#b5d3f6</color>
-    <color type="primary" scheme_preference="dark">#164e94</color>
+    <color type="primary" scheme_preference="dark">#113c73</color>
   </branding>
   <requires>
     <display_length compare="ge">360</display_length>
