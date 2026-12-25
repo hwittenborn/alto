@@ -177,6 +177,8 @@ export class SyncFolder {
   private cycleRunning = false;
   private readonly pendingBaseline = new Map<string, BaselineEntry | null>();
   private readonly issues = new Map<string, SyncIssue>();
+  /** Paths several items on the remote had at the last full cycle (Google Drive allows that). */
+  private duplicates: Set<string> | undefined;
   private readonly allowMassDeletion = new Set<Side>();
   private readonly heldDeletions = new Map<Side, string[]>();
   private lock: Promise<unknown> = Promise.resolve();
@@ -301,7 +303,12 @@ export class SyncFolder {
       { signal: this.signal },
     );
     const listing: Listing = new Map();
-    for (const item of items) listing.set(item.Path, toItemState(item));
+    const duplicates = new Set<string>();
+    for (const item of items) {
+      if (listing.has(item.Path)) duplicates.add(item.Path);
+      listing.set(item.Path, toItemState(item));
+    }
+    if (side === 'remote') this.duplicates = duplicates;
     return listing;
   }
 
@@ -431,6 +438,7 @@ export class SyncFolder {
         mtimeTolerance: tolerance,
         remoteCaseInsensitive: info.caseInsensitive,
         localCaseInsensitive: localFs.caseInsensitive,
+        duplicates: this.duplicates,
       });
 
       // Guard against propagating a mass deletion (wrong folder emptied,
@@ -531,7 +539,8 @@ export class SyncFolder {
 
   /**
    * The plan for just `scope`, from both sides' current state there. Null when
-   * only a full cycle can judge it: the exclusion file changed, or the plan
+   * only a full cycle can judge it: the exclusion file changed, the server has
+   * several items with the same path there, or the plan
    * deletes enough files for the mass-deletion guard.
    */
   private async planPaths(
@@ -541,6 +550,8 @@ export class SyncFolder {
     info: RemoteFsInfo,
   ): Promise<PlanAction[] | null> {
     if (scope.some((p) => p === '' || p === EXCLUSION_FILE_NAME)) return null;
+    const { duplicates } = this;
+    if (!duplicates || scope.some((p) => [...duplicates].some((d) => isWithin(p, d) || isWithin(d, p)))) return null;
     const inScope = (path: string) => scope.some((p) => isWithin(path, p));
     const local: Listing = new Map();
     const remote: Listing = new Map();
