@@ -80,6 +80,8 @@ export class Alto {
   private remoteConfigs = new Map<string, Record<string, string>>();
   private usage = new Map<string, RemoteView['usage']>();
   private readonly logins = new Map<string, LoginView & { abort: AbortController }>();
+  /** Stops the folder that's being added, if any. */
+  private addingFolder: AbortController | null = null;
   private notifyScheduled = false;
   private started = false;
 
@@ -463,18 +465,27 @@ export class Alto {
       }
     }
 
+    const abort = new AbortController();
+    const { signal } = abort;
+    this.addingFolder = abort;
     try {
       const item =
-        remotePath === '' ? { IsDir: true } : await this.rclone.stat(`${remote}:`, remotePath, { noMimeType: true });
+        remotePath === ''
+          ? { IsDir: true }
+          : await this.rclone.stat(`${remote}:`, remotePath, { noMimeType: true }, { signal });
       if (!item) {
-        await this.rclone.mkdir(`${remote}:`, remotePath);
+        await this.rclone.mkdir(`${remote}:`, remotePath, { signal });
       } else if (!item.IsDir) {
         return fail('remote-not-dir', 'The remote path is a file, not a folder');
       }
+      signal.throwIfAborted();
     } catch (err) {
+      if (signal.aborted) return fail('cancelled', 'Adding the folder was cancelled.');
       return fail('remote-check', 'Unable to check the remote folder', {
         detail: errorText(err),
       });
+    } finally {
+      if (this.addingFolder === abort) this.addingFolder = null;
     }
 
     const record: FolderRecord = {
@@ -489,6 +500,11 @@ export class Alto {
     this.engine.add({ ...record });
     this.notify();
     return { ok: true, value: { id: record.id } };
+  }
+
+  /** Cancel adding a folder, if one is being added. A folder already made for it on the server stays. */
+  async cancelAddFolder(): Promise<void> {
+    this.addingFolder?.abort();
   }
 
   async removeFolder(id: string): Promise<void> {

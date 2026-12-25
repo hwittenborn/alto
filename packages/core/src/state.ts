@@ -99,6 +99,7 @@ export const ALTO_API_METHODS = [
   'listFolders',
   'createFolder',
   'addFolder',
+  'cancelAddFolder',
   'removeFolder',
   'setFolderPaused',
   'getExclusions',

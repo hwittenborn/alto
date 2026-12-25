@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type Backend,
   type ServerEnv,
@@ -460,6 +460,34 @@ describe('safety', () => {
       if (!res.ok) expect(res.error.code).toBe('local-overlap');
     } finally {
       await close();
+    }
+  });
+
+  it('stops adding a folder when cancelled, and can add another right away', async () => {
+    const c = await TestClient.create(env, 'cancel');
+    try {
+      const { provider, values } = env.backends.webdav;
+      expect((await c.alto.createRemote({ provider, name: 'server', values })).ok).toBe(true);
+      c.mkdir('one');
+      c.mkdir('two');
+      const add = (name: string) =>
+        c.alto.addFolder({ remote: 'server', localPath: c.path(name), remotePath: `cancelled/${name}` });
+      // A server that doesn't answer until the request is given up.
+      const stat = vi.spyOn(c.daemon.client, 'stat').mockImplementationOnce(
+        (_fs, _remote, _opt, { signal } = {}) =>
+          new Promise((_, reject) => {
+            signal?.addEventListener('abort', () => reject(signal.reason as Error));
+          }),
+      );
+      const adding = add('one');
+      await vi.waitFor(() => expect(stat).toHaveBeenCalled());
+      await c.alto.cancelAddFolder();
+      expect(await adding).toMatchObject({ ok: false, error: { code: 'cancelled' } });
+      expect(c.alto.store.getState().folders).toEqual([]);
+      expect(await add('two')).toMatchObject({ ok: true });
+      expect(c.alto.store.getState().folders.map((f) => f.localPath)).toEqual([c.path('two')]);
+    } finally {
+      await c.close();
     }
   });
 
