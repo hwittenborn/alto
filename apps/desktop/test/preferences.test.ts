@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -50,4 +50,20 @@ it("leaves other packages' autostart files alone in a Flatpak", async () => {
   writeFileSync(file, '[Desktop Entry]\n');
   expect(await isAutostartEnabled()).toBe(false);
   expect(requestAutostart).not.toHaveBeenCalled();
+});
+
+it("starts even if the autostart file can't be renamed", () => {
+  vi.stubEnv('FLATPAK_ID', undefined);
+  vi.stubEnv('XDG_CONFIG_HOME', path.dirname(path.dirname(file)));
+  const error = vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+  const old = path.join(path.dirname(file), 'alto.desktop');
+  writeFileSync(old, '[Desktop Entry]\n');
+  chmodSync(path.dirname(file), 0o500);
+  renameAutostart();
+  expect(error).toHaveBeenCalledOnce();
+  expect(existsSync(old)).toBe(true);
+  chmodSync(path.dirname(file), 0o700);
+  renameAutostart();
+  expect(existsSync(old)).toBe(false);
+  expect(existsSync(file)).toBe(true);
 });
