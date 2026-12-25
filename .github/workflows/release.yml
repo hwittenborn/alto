@@ -14,13 +14,17 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --workspace @alto/release --include-workspace-root=false --ignore-scripts
       # Keeps the release PR up to date, and creates the tag and GitHub release
       # once it's merged.
-      - uses: googleapis/release-please-action@v5
+      - run: npm start --workspace @alto/release
         id: release
-        with:
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   build:
     needs: release-please

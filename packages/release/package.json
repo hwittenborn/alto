@@ -1,0 +1,16 @@
+{
+  "name": "@alto/release",
+  "version": "0.1.0",
+  "description": "Makes Alto's release PRs, tags and GitHub releases with release-please",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "release-please": "17.13.1",
+    "tsx": "^4.23.15",
+    "xmlbuilder2": "5.1.4"
+  }
+}
