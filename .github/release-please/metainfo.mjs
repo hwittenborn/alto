@@ -4,12 +4,14 @@ const METAINFO = 'apps/desktop/assets/linux/com.hunterwittenborn.Alto.metainfo.x
 /** Changes to these aren't changes to the app. */
 const SKIPPED_SCOPES = ['snap', 'website'];
 
-const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+function escapeXml(text) {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
 
 /** A commit's message as an item: without its pull request's number, and capitalized. */
 function toItem({ bareMessage }) {
   const text = bareMessage.replace(/ \(#\d+\)$/, '').replaceAll('`', '');
-  return escape(text[0].toUpperCase() + text.slice(1));
+  return escapeXml(text[0].toUpperCase() + text.slice(1));
 }
 
 /** A MetaInfo `<release>`, with the same commits and sections as the changelog. */
@@ -23,7 +25,7 @@ function toRelease(version, commits, changelogSections) {
     if (items.length) sections.set(section, [...(sections.get(section) ?? []), ...items]);
   }
   const description = [...sections].flatMap(([section, items]) => [
-    `        <p>${escape(section)}</p>`,
+    `        <p>${escapeXml(section)}</p>`,
     '        <ul>',
     ...items.sort((a, b) => a.localeCompare(b)).map((item) => `          <li>${item}</li>`),
     '        </ul>',
