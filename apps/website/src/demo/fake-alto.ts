@@ -184,10 +184,6 @@ export class FakeAlto {
     const bytesTotal = sizes.reduce((a, b) => a + b, 0);
     let done = 0;
     let bytesDone = 0;
-    this.updateFolder(id, (f) => {
-      f.runtime.phase = 'checking';
-      f.runtime.progress = null;
-    });
     const step = () => {
       if (done >= total) {
         this.timers.delete(id);
@@ -219,7 +215,7 @@ export class FakeAlto {
       done++;
       this.timers.set(id, setTimeout(step, 450));
     };
-    // A moment of checking first.
+    // A moment of checking first, which isn't shown.
     this.timers.set(id, setTimeout(step, 1350));
   }
 
@@ -254,7 +250,7 @@ export class FakeAlto {
       localPath,
       remotePath,
       addedAt: Date.now(),
-      runtime: { phase: 'idle', message: null, lastCheckedAt: Date.now(), progress: null, issues: [] },
+      runtime: { phase: 'idle', message: null, lastCheckedAt: null, progress: null, issues: [] },
     };
     this.state.folders.push(folder);
     return id;
