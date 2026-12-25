@@ -8,6 +8,12 @@ export interface RemoteRecord {
   addedAt: number;
 }
 
+/** A Google shared drive. */
+export interface SharedDrive {
+  id: string;
+  name: string;
+}
+
 export interface FolderRecord {
   id: string;
   remote: string;
@@ -15,8 +21,19 @@ export interface FolderRecord {
   localPath: string;
   /** Path on the remote, no leading or trailing slash ("" = root). */
   remotePath: string;
+  /** The shared drive it's in, when it isn't in the account's own. */
+  drive?: SharedDrive;
   addedAt: number;
   paused?: boolean;
+}
+
+/** What an account's own drive is called next to its shared drives. */
+export const OWN_DRIVE = 'My Drive';
+
+/** The rclone fs string for a path on a remote, in one of its shared drives if `drive` is given. */
+export function remoteFs({ remote, drive }: Pick<FolderRecord, 'remote' | 'drive'>, path = ''): string {
+  const options = drive ? `,team_drive="${drive.id.replaceAll('"', '""')}",root_folder_id=` : '';
+  return `${remote}${options}:${path}`;
 }
 
 export interface AltoConfig {

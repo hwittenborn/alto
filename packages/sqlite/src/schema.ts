@@ -18,6 +18,8 @@ export interface FoldersTable {
   remote_path: string;
   added_at: number;
   paused: number;
+  drive_id: string | null;
+  drive_name: string | null;
 }
 
 export interface BaselineTable {

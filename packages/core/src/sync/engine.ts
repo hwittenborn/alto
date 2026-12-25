@@ -83,23 +83,23 @@ export class SyncEngine {
     return this.folders.get(id)?.folder;
   }
 
-  /** Cached `fsinfo` for a remote. */
-  getRemoteInfo = (remote: string, signal?: AbortSignal): Promise<RemoteFsInfo> => {
-    let info = this.remoteInfo.get(remote);
+  /** Cached `fsinfo` for a remote, or one of its shared drives. */
+  getRemoteInfo = (fs: string, signal?: AbortSignal): Promise<RemoteFsInfo> => {
+    let info = this.remoteInfo.get(fs);
     if (!info) {
-      info = this.opts.rclone.fsInfo(`${remote}:`, { signal }).then((fi) => ({
+      info = this.opts.rclone.fsInfo(fs, { signal }).then((fi) => ({
         precision: fi.Precision,
         hashes: fi.Hashes ?? [],
         caseInsensitive: Boolean(fi.Features?.CaseInsensitive),
       }));
-      info.catch(() => this.remoteInfo.delete(remote));
-      this.remoteInfo.set(remote, info);
+      info.catch(() => this.remoteInfo.delete(fs));
+      this.remoteInfo.set(fs, info);
     }
     return info;
   };
 
-  forgetRemoteInfo(remote: string): void {
-    this.remoteInfo.delete(remote);
+  forgetRemoteInfo(): void {
+    this.remoteInfo.clear();
   }
 
   /** Whether anything is syncing or about to, other than the next periodic check. */

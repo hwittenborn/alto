@@ -6,6 +6,11 @@ describe('RcloneError', () => {
     expect(new RcloneError('operations/list', 'error in ListJSON: directory not found', 404).isDirNotFound).toBe(true);
     expect(new RcloneError('operations/list', 'File not found: 0ABC', 404).isDirNotFound).toBe(false);
   });
+
+  it('doesn’t take losing a shared drive for its files being gone', () => {
+    const message = "couldn't list directory: googleapi: Error 404: Shared drive not found: 0ABC, notFound";
+    expect(new RcloneError('operations/stat', message, 500).isNotFound).toBe(false);
+  });
 });
 
 describe('rcloneErrorKind', () => {

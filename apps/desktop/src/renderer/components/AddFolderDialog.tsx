@@ -1,4 +1,12 @@
-import { baseName, joinPath, normalizeRemotePath, parentPath, validateFolderName } from '@alto/core';
+import {
+  baseName,
+  joinPath,
+  normalizeRemotePath,
+  OWN_DRIVE,
+  parentPath,
+  type SharedDrive,
+  validateFolderName,
+} from '@alto/core';
 import { useAction, useAlto, useLoaded } from '@alto/react';
 import {
   AdwActionRow,
@@ -10,8 +18,10 @@ import {
   AdwToolbarView,
   GtkBox,
   GtkButton,
+  GtkCheckButton,
   GtkImage,
   GtkLabel,
+  GtkScrolledWindow,
   GtkSpinner,
   GtkStack,
   GtkStackPage,
@@ -43,13 +53,22 @@ export function AddFolderDialog({
   const toast = useToast();
   const [localPath, setLocalPath] = useState('');
   const [remoteText, setRemoteText] = useState('/');
+  // Without one, it's the account's own drive.
+  const [drive, setDrive] = useState<SharedDrive>();
   // The name for a new remote folder, while asking for one.
   const [newFolder, setNewFolder] = useState<string | null>(null);
+
+  const [drives] = useLoaded(
+    useCallback(async () => (visible ? alto.listDrives(remote) : null), [alto, remote, visible]),
+  );
 
   const { dir, partial } = splitRemoteInput(remoteText);
   // The subfolders of the folder being typed, to suggest as completions.
   const [names] = useLoaded(
-    useCallback(async () => (visible ? alto.listFolders(remote, dir) : null), [alto, remote, visible, dir]),
+    useCallback(
+      async () => (visible ? alto.listFolders(remote, dir, drive) : null),
+      [alto, remote, visible, dir, drive],
+    ),
   );
   const suggestions = (names ?? [])
     .filter((n) => n.toLowerCase().startsWith(partial.toLowerCase()) && n !== partial)
@@ -57,7 +76,7 @@ export function AddFolderDialog({
 
   // A remote folder that doesn't exist yet is created.
   const adding = useAction(
-    () => alto.addFolder({ remote, localPath, remotePath: remoteText }),
+    () => alto.addFolder({ remote, localPath, remotePath: remoteText, drive }),
     ({ id }) => {
       toast(`Syncing '${baseName(localPath.trim())}'`);
       onAdded(id);
@@ -70,13 +89,21 @@ export function AddFolderDialog({
   const reset = () => {
     setLocalPath('');
     setRemoteText('/');
+    setDrive(undefined);
+  };
+
+  // The folder being browsed is in the other drive: start over there.
+  const pickDrive = (next?: SharedDrive) => {
+    if (next?.id === drive?.id) return;
+    setDrive(next);
+    setRemoteText(`/${baseName(localPath)}`);
   };
 
   // New folders go in the one being browsed, like GTK's file chooser's.
   const newFolderName = newFolder?.trim() ?? '';
   const newFolderError = validateFolderName(newFolderName, names ?? []);
   const creating = useAction(
-    () => alto.createFolder(remote, joinPath(dir, newFolderName)),
+    () => alto.createFolder(remote, joinPath(dir, newFolderName), drive),
     ({ path }) => {
       setRemoteText(`/${path}/`);
     },
@@ -100,6 +127,8 @@ export function AddFolderDialog({
         onHidden={reset}
       >
         <AdwToolbarView
+          // No taller than the dialog, so what doesn't fit scrolls.
+          style={{ minHeight: 0 }}
           topBars={
             <AdwHeaderBar
               showStartTitleButtons={false}
@@ -127,75 +156,98 @@ export function AddFolderDialog({
             />
           }
           content={
-            <GtkBox orientation="vertical" spacing={24} className="alto-dialog-content">
-              <AdwPreferencesGroup title="Local folder" description="The folder on this computer to keep in sync.">
-                <AdwEntryRow
-                  title="Folder"
-                  text={localPath}
-                  data-field="local"
-                  onChanged={setLocalPath}
-                  onEntryActivated={() => void submit()}
-                  suffixWidget={
-                    <GtkButton
-                      iconName="FolderOpen"
-                      className="flat"
-                      valign="center"
-                      tooltipText="Choose a Folder"
-                      onClicked={() => {
-                        void host.selectFolder(localPath || undefined).then((path) => {
-                          if (!path) return;
-                          setLocalPath(path);
-                          if (normalizeRemotePath(remoteText) === '') setRemoteText(`/${baseName(path)}`);
-                        });
-                      }}
-                    />
-                  }
-                />
-              </AdwPreferencesGroup>
-              <AdwPreferencesGroup
-                title="Remote folder"
-                description={`The folder on ${remote} to keep it in sync with.`}
-                headerSuffix={
-                  <GtkBox spacing={6}>
-                    {names === null && <GtkSpinner spinning valign="center" />}
-                    <GtkButton
-                      iconName="FolderNew"
-                      className="flat"
-                      valign="center"
-                      tooltipText="New Folder"
-                      data-action="new-folder"
-                      onClicked={() => setNewFolder('')}
-                    />
-                  </GtkBox>
-                }
-              >
-                <AdwEntryRow
-                  title="Folder"
-                  text={remoteText}
-                  data-field="remote"
-                  onChanged={(t) => setRemoteText(t.startsWith('/') ? t : `/${t}`)}
-                  onEntryActivated={() => void submit()}
-                />
-                {suggestions.map((name) => (
-                  <AdwActionRow
-                    key={name}
-                    title={name}
-                    activatable
-                    data-suggestion={name}
-                    onActivated={() => setRemoteText(`/${joinPath(dir, name)}/`)}
-                    prefixWidget={<GtkImage iconName="Folder" />}
-                    suffixWidget={<GtkImage iconName="GoNext" />}
+            <GtkScrolledWindow hscrollbarPolicy="never" propagateNaturalHeight>
+              <GtkBox orientation="vertical" spacing={24} className="alto-dialog-content">
+                <AdwPreferencesGroup title="Local folder" description="The folder on this computer to keep in sync.">
+                  <AdwEntryRow
+                    title="Folder"
+                    text={localPath}
+                    data-field="local"
+                    onChanged={setLocalPath}
+                    onEntryActivated={() => void submit()}
+                    suffixWidget={
+                      <GtkButton
+                        iconName="FolderOpen"
+                        className="flat"
+                        valign="center"
+                        tooltipText="Choose a Folder"
+                        onClicked={() => {
+                          void host.selectFolder(localPath || undefined).then((path) => {
+                            if (!path) return;
+                            setLocalPath(path);
+                            if (normalizeRemotePath(remoteText) === '') setRemoteText(`/${baseName(path)}`);
+                          });
+                        }}
+                      />
+                    }
                   />
-                ))}
-              </AdwPreferencesGroup>
-            </GtkBox>
+                </AdwPreferencesGroup>
+                {drives && drives.length > 0 && (
+                  <AdwPreferencesGroup title="Drive">
+                    {[undefined, ...drives].map((d) => (
+                      <AdwActionRow
+                        key={d?.id ?? ''}
+                        title={d?.name ?? OWN_DRIVE}
+                        activatable
+                        data-drive={d?.id ?? ''}
+                        onActivated={() => pickDrive(d)}
+                        prefixWidget={
+                          <GtkCheckButton
+                            group="drive"
+                            valign="center"
+                            active={d?.id === drive?.id}
+                            onToggled={(active) => active && pickDrive(d)}
+                          />
+                        }
+                      />
+                    ))}
+                  </AdwPreferencesGroup>
+                )}
+                <AdwPreferencesGroup
+                  title="Remote folder"
+                  description={`The folder on ${remote} to keep it in sync with.`}
+                  headerSuffix={
+                    <GtkBox spacing={6}>
+                      {(names === null || drives === null) && <GtkSpinner spinning valign="center" />}
+                      <GtkButton
+                        iconName="FolderNew"
+                        className="flat"
+                        valign="center"
+                        tooltipText="New Folder"
+                        data-action="new-folder"
+                        onClicked={() => setNewFolder('')}
+                      />
+                    </GtkBox>
+                  }
+                >
+                  <AdwEntryRow
+                    title="Folder"
+                    text={remoteText}
+                    data-field="remote"
+                    onChanged={(t) => setRemoteText(t.startsWith('/') ? t : `/${t}`)}
+                    onEntryActivated={() => void submit()}
+                  />
+                  {suggestions.map((name) => (
+                    <AdwActionRow
+                      key={name}
+                      title={name}
+                      activatable
+                      data-suggestion={name}
+                      onActivated={() => setRemoteText(`/${joinPath(dir, name)}/`)}
+                      prefixWidget={<GtkImage iconName="Folder" />}
+                      suffixWidget={<GtkImage iconName="GoNext" />}
+                    />
+                  ))}
+                </AdwPreferencesGroup>
+              </GtkBox>
+            </GtkScrolledWindow>
           }
         />
       </AdwDialog>
       <AdwAlertDialog
         visible={newFolder !== null}
         heading="New Folder"
-        body={`In '/${dir}' on ${remote}.`}
+        body={`In '${drive?.name ?? ''}/${dir}' on ${remote}.`}
         extraChild={
           <GtkBox orientation="vertical" spacing={6}>
             <AdwPreferencesGroup>

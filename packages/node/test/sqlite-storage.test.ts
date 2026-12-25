@@ -13,6 +13,14 @@ const config: AltoConfig = {
   folders: [
     { id: 'docs', remote: 'nas', localPath: '/home/me/Documents', remotePath: 'Documents', addedAt: 2 },
     { id: 'pics', remote: 'nas', localPath: '/home/me/Pictures', remotePath: 'Pictures', addedAt: 3, paused: true },
+    {
+      id: 'team',
+      remote: 'nas',
+      localPath: '/home/me/Team',
+      remotePath: 'Pictures',
+      addedAt: 4,
+      drive: { id: '0AB', name: 'Marketing' },
+    },
   ],
 };
 
@@ -115,6 +123,6 @@ describe('SqliteStorage', () => {
     await expect(newer.saveConfig({ remotes: [], folders: [] })).rejects.toThrow(/can't open its database/);
     await newer.close();
     const rows = new DatabaseSync(file).prepare('SELECT id FROM folders').all();
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(config.folders.length);
   });
 });

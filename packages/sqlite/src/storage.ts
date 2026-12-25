@@ -42,7 +42,12 @@ export class SqliteStorage implements AltoStorage {
     await sql`PRAGMA journal_mode = WAL`.execute(this.kysely);
     await sql`PRAGMA synchronous = NORMAL`.execute(this.kysely);
     await sql`PRAGMA foreign_keys = ON`.execute(this.kysely);
-    const { error } = await new Migrator({ db: this.kysely, provider: migrationProvider }).migrateToLatest();
+    const { error } = await new Migrator({
+      db: this.kysely,
+      provider: migrationProvider,
+      // Migrations are written on branches, which can merge in another order than their numbers.
+      allowUnorderedMigrations: true,
+    }).migrateToLatest();
     // Never carry on with a database that isn't at the schema this version
     // expects. Most likely a newer version of Alto migrated it.
     if (error) {
@@ -73,6 +78,7 @@ export class SqliteStorage implements AltoStorage {
         remotePath: f.remote_path,
         addedAt: f.added_at,
         ...(f.paused ? { paused: true } : {}),
+        ...(f.drive_id !== null ? { drive: { id: f.drive_id, name: f.drive_name ?? '' } } : {}),
       })),
     };
   }
@@ -121,6 +127,8 @@ export class SqliteStorage implements AltoStorage {
               remote_path: f.remotePath,
               added_at: f.addedAt,
               paused: f.paused ? 1 : 0,
+              drive_id: f.drive?.id ?? null,
+              drive_name: f.drive?.name ?? null,
             })),
           )
           .onConflict((oc) =>
@@ -130,6 +138,8 @@ export class SqliteStorage implements AltoStorage {
               remote_path: eb.ref('excluded.remote_path'),
               added_at: eb.ref('excluded.added_at'),
               paused: eb.ref('excluded.paused'),
+              drive_id: eb.ref('excluded.drive_id'),
+              drive_name: eb.ref('excluded.drive_name'),
             })),
           )
           .execute();
