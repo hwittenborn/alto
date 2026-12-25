@@ -5,17 +5,17 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>Alto</name>
-  <summary>Sync your cloud storage</summary>
+  <summary>Sync all of your cloud storage</summary>
   <developer id="com.hunterwittenborn">
     <name>Hunter Wittenborn</name>
   </developer>
   <description>
-    <p>Alto keeps folders on your computer in sync with Google Drive, Dropbox, OneDrive, Proton Drive, Nextcloud, ownCloud, Jottacloud and WebDAV. New files, edits and deletions go both ways.</p>
+    <p>Alto keeps folders on your computer in sync with your cloud storage, such as Google Drive, Dropbox, OneDrive, Proton Drive and more.</p>
     <ul>
-      <li>Connect as many accounts as you like, across different providers</li>
-      <li>Use it on several computers, without one overwriting another's changes</li>
-      <li>Choose which version to keep when a file changed in both places</li>
-      <li>Skip files with patterns, like in a .gitignore</li>
+      <li><em>True two-way sync.</em> New files, edits and deletions go both ways.</li>
+      <li><em>All your clouds in one place.</em> Connect as many accounts as you like, across different providers, and sync folders from all of them at once.</li>
+      <li><em>Safe across several computers.</em> Before overwriting or deleting anything, Alto checks that things haven't changed since it last looked, so a change made on another computer in the meantime is never lost.</li>
+      <li><em>Shared exclusions.</em> Skip files with <code>.gitignore</code>-style patterns in the folder's <code>.altoignore</code>. It syncs too, so every computer skips the same files.</li>
     </ul>
     <p>Alto is the successor to Celeste. It doesn't import Celeste's settings, so you'll need to add your accounts and folders again.</p>
   </description>
