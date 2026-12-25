@@ -50,7 +50,12 @@ export function renameAutostart(): void {
   // Flatpaks came later, so there it's another package's file.
   if (process.env.FLATPAK_ID) return;
   const old = path.join(path.dirname(autostartPath()), OLD_AUTOSTART_FILE);
-  if (existsSync(old)) renameSync(old, autostartPath());
+  if (!existsSync(old)) return;
+  try {
+    renameSync(old, autostartPath());
+  } catch (error) {
+    console.error('Could not rename the autostart file:', error);
+  }
 }
 
 function hasAutostartFile(): boolean {
