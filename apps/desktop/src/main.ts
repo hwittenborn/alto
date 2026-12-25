@@ -17,7 +17,13 @@ import path from 'node:path';
 import ipc from '@/ipc-main';
 import type { MainEvents } from '@/ipc-shared';
 import { assetPath, cacheDir, configDir, defaultRclone } from './main/paths';
-import { isAutostartEnabled, loadPreferences, savePreferences, setAutostart } from './main/preferences';
+import {
+  isAutostartEnabled,
+  loadPreferences,
+  renameAutostart,
+  savePreferences,
+  setAutostart,
+} from './main/preferences';
 import { AltoTray } from './main/tray';
 
 app.setName('Alto');
@@ -33,6 +39,8 @@ const startInBackground = process.argv.includes('--background');
 if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 }
+
+renameAutostart();
 
 let mainWindow: BrowserWindow | null = null;
 let alto: Alto | null = null;

@@ -1,5 +1,5 @@
 import { app } from 'electron';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { assetPath, configDir } from './paths';
@@ -28,12 +28,20 @@ export function savePreferences(prefs: Preferences): void {
   writeFileSync(file(), JSON.stringify(prefs, null, 2));
 }
 
-// Same name as the launcher the deb/rpm packages install (package.json `desktopName`).
-const AUTOSTART_FILE = 'alto.desktop';
+const OLD_AUTOSTART_FILE = 'alto.desktop';
+// Same name as the launcher (package.json `desktopName`). The snap keeps the old one: snapd only starts the name in
+// snap/snapcraft.yaml, so with a new one, Alto wouldn't start at login until it's been opened to rename the file.
+const AUTOSTART_FILE = process.env.SNAP ? OLD_AUTOSTART_FILE : 'com.hunterwittenborn.Alto.desktop';
 
 function autostartPath(): string {
   const base = process.env.XDG_CONFIG_HOME ?? path.join(homedir(), '.config');
   return path.join(base, 'autostart', AUTOSTART_FILE);
+}
+
+/** Moves the file from its name in version 0.13 and earlier. */
+export function renameAutostart(): void {
+  const old = path.join(path.dirname(autostartPath()), OLD_AUTOSTART_FILE);
+  if (existsSync(old)) renameSync(old, autostartPath());
 }
 
 export function isAutostartEnabled(): boolean {
