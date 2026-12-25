@@ -27,6 +27,7 @@ These environment variables are handy while developing:
 | -------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `ALTO_CONFIG_DIR`    | Use a separate configuration directory, so testing doesn't touch your real accounts                            |
 | `ALTO_RCLONE`        | Run this rclone binary instead of the bundled one                                                              |
+| `ALTO_BUNDLE_RCLONE` | Set to `0` to build Alto without downloading or bundling rclone. It runs the `rclone` on `PATH` instead        |
 | `ALTO_RCLONE_MIRROR` | Download rclone at build time from a mirror of its releases (like `https://downloads.rclone.org`), not GitHub  |
 | `ALTO_DEBUG=1`       | Verbose logs                                                                                                   |
 
@@ -40,6 +41,7 @@ Alto is split into packages so the desktop and Android apps share the sync engin
 | `packages/node`  | `@alto/node`: Node adapters for the rclone daemon, the local file system (chokidar) and `node:sqlite`  |
 | `packages/sqlite` | `@alto/sqlite`: the database, over whichever SQLite the platform has |
 | `packages/react` | `@alto/react`: renderer-independent React hooks over the Alto state                                    |
+| `packages/release` | `@alto/release`: makes the release PRs, tags and GitHub releases, with release-please |
 | `apps/desktop`   | The Electron app: the main process (tray, notifications, autostart, sign-in page) and the gtk-js UI    |
 | `apps/mobile` | The Android app (Expo), and its Android module in `modules/alto-android` |
 | `apps/website`   | The website, with the app running live in the page, and the pictures of Alto made from it              |
@@ -70,8 +72,8 @@ would look empty then.
 Alto ships with its own copy of rclone, pinned by `RCLONE_VERSION` in `packages/node/src/rclone-install.ts`.
 `npm start`, `npm run package` and `npm run make` download that release into `apps/desktop/.rclone/<arch>/` the first time (and
 reuse it after that), checking it against the release's checksums. Packaged builds include it as
-`resources/bin/rclone`, and `npm start` runs it straight from `.rclone/`. To move to another rclone release, change
-`RCLONE_VERSION`.
+`resources/bin/rclone`, and `npm start` runs it straight from `.rclone/`. Distribution packages that bring their own
+rclone can build with `ALTO_BUNDLE_RCLONE=0`. To move to another rclone release, change `RCLONE_VERSION`.
 
 Alto then runs its own `rclone rcd`, on a random localhost port with random credentials, and talks to it over HTTP:
 
@@ -118,8 +120,8 @@ Then, outside of `providers.ts`:
 
 ## Pictures of Alto
 
-The Snap Store's banner and screenshots, the link previews and README.md's screenshot are made by the website, from
-the same live UI its homepage shows, so they stay current with the app. Each is listed in
+The Snap Store's banner and screenshots, Flathub's screenshots, the link previews and README.md's screenshot are made by
+the website, from the same live UI its homepage shows, so they stay current with the app. Each is listed in
 `apps/website/src/media/shots.tsx`, as a page at `/media/shot/<id>`.
 
 - `npm run dev --workspace @alto/website` serves each one as `/media/<id>.png`, captured as you load it, so you can

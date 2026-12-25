@@ -572,7 +572,7 @@ function Shell() {
         style={{ height: '100%' }}
         topBars={<AdwHeaderBar titleWidget={<GtkWindowTitle title="Alto" />} />}
         content={
-          <AdwStatusPage iconName="DialogError" title="Unknown Error" description={error}>
+          <AdwStatusPage iconName="DialogError" title="Alto Can't Sync" description={error}>
             <GtkButton label="Quit" className="pill" halign="center" onClicked={host.quit} />
           </AdwStatusPage>
         }

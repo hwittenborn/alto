@@ -16,8 +16,14 @@ import { hostname } from 'node:os';
 import path from 'node:path';
 import ipc from '@/ipc-main';
 import type { MainEvents } from '@/ipc-shared';
-import { assetPath, bundledRclone, cacheDir, configDir } from './main/paths';
-import { isAutostartEnabled, loadPreferences, savePreferences, setAutostart } from './main/preferences';
+import { assetPath, cacheDir, configDir, defaultRclone } from './main/paths';
+import {
+  isAutostartEnabled,
+  loadPreferences,
+  renameAutostart,
+  savePreferences,
+  setAutostart,
+} from './main/preferences';
 import { AltoTray } from './main/tray';
 
 app.setName('Alto');
@@ -34,6 +40,8 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 }
 
+renameAutostart();
+
 let mainWindow: BrowserWindow | null = null;
 let alto: Alto | null = null;
 let daemon: RcloneDaemon | null = null;
@@ -41,8 +49,8 @@ let storage: SqliteStorage | null = null;
 let tray: AltoTray | null = null;
 let quitting = false;
 let startupError: string | null = null;
-/** The rclone binary Alto runs: `$ALTO_RCLONE`, or the one bundled with it. */
-const rclonePath = process.env.ALTO_RCLONE || bundledRclone();
+/** The rclone binary Alto runs: `$ALTO_RCLONE`, or the one it comes with. */
+const rclonePath = process.env.ALTO_RCLONE || defaultRclone();
 
 function send<K extends keyof MainEvents>(channel: K, ...args: Parameters<MainEvents[K]>): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, ...args);
