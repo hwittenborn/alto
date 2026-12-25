@@ -11,3 +11,5 @@ apps/website/.next/
 apps/website/next-env.d.ts
 # Prettier only understands MDX 1, and would break MDX 3 syntax.
 *.mdx
+# release-please writes the version into it, and lays it out its own way.
+apps/mobile/app.json
