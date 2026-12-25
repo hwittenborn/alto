@@ -68,6 +68,15 @@ export function PreferencesDialog({ visible, onClosed }: { visible: boolean; onC
                   void host.setAutostart(active).then((autostart) => setInfo((i) => (i ? { ...i, autostart } : i)));
                 }}
               />
+              <AdwSwitchRow
+                title="Move Deleted Files to the Trash"
+                subtitle="When off, files deleted on the server are permanently deleted from this computer"
+                active={info?.settings.useTrash ?? true}
+                onActiveChanged={(useTrash) => {
+                  host.setSetting('useTrash', useTrash);
+                  setInfo((i) => (i ? { ...i, settings: { ...i.settings, useTrash } } : i));
+                }}
+              />
             </AdwPreferencesGroup>
             <AdwPreferencesGroup title="rclone">
               <AdwActionRow title="Version" subtitle={rcloneVersion ?? '—'} className="property" />

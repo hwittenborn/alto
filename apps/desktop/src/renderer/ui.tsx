@@ -1,5 +1,6 @@
 import { AdwToastOverlay, type AdwToast, type AdwToastOverlayRef } from '@gtk-js/adwaita';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef } from 'react';
+import type { Settings } from '@/ipc-shared';
 
 const ToastContext = createContext<(toast: AdwToast | string) => void>(() => {});
 
@@ -47,5 +48,6 @@ export const host = {
   quit: () => window.electronAPI.send('app:quit'),
   info: () => window.electronAPI.invoke('app:get-info'),
   arm64NoticeShown: () => window.electronAPI.send('app:arm64-notice-shown'),
+  setSetting: (name: keyof Settings, value: boolean) => window.electronAPI.send('app:set-setting', name, value),
   setAutostart: (enabled: boolean) => window.electronAPI.invoke('app:set-autostart', enabled),
 };
