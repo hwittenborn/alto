@@ -1,4 +1,5 @@
 import { app } from 'electron';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 /** Directory for Alto's configuration and state (`~/.config/alto`). */
@@ -19,10 +20,12 @@ export function assetPath(...parts: string[]): string {
 
 /**
  * The rclone binary bundled with Alto (forge.config.ts): in its resources once
- * packaged, and where the build downloaded it to under `npm start`.
+ * packaged, and where the build downloaded it to under `npm start`. Builds
+ * without one (`$ALTO_BUNDLE_RCLONE=0`) use the `rclone` on `$PATH`.
  */
-export function bundledRclone(): string {
-  return app.isPackaged
+export function defaultRclone(): string {
+  const bundled = app.isPackaged
     ? path.join(process.resourcesPath, 'bin', 'rclone')
     : path.join(app.getAppPath(), '.rclone', process.arch, 'rclone');
+  return existsSync(bundled) ? bundled : 'rclone';
 }
