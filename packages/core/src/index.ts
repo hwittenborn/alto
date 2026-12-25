@@ -3,6 +3,7 @@ export * from './attention.ts';
 export * from './combined-progress.ts';
 export * from './describe.ts';
 export * from './exclusions.ts';
+export * from './google-project.ts';
 export * from './paths.ts';
 export type * from './platform.ts';
 export * from './providers.ts';

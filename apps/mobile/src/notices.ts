@@ -9,14 +9,16 @@ export function createNotices(): (state: AltoState) => void {
   const attention = new AttentionTracker();
   const folders = new Set<string>();
   const accounts = new Set<string>();
+  const setups = new Set<string>();
   // Android keeps notifications when it stops Alto, so any of these may have one from before.
-  let earlier: { folders: Set<string>; accounts: Set<string> } | null = null;
+  let earlier: { folders: Set<string>; accounts: Set<string>; setups: Set<string> } | null = null;
 
   return (state) => {
     if (!state.ready) return;
     earlier ??= {
       folders: new Set(state.folders.map((f) => f.id)),
       accounts: new Set(state.folders.map((f) => f.remote)),
+      setups: new Set(state.remotes.filter((r) => r.provider === 'gdrive').map((r) => r.name)),
     };
     for (const { folderId, kind, title, body } of attention.update(state)) {
       native.showNotice(`folder:${folderId}`, kind, title, body, `alto:///folder/${folderId}`);
@@ -45,6 +47,24 @@ export function createNotices(): (state: AltoState) => void {
       native.cancelNotice(`account:${remote}`);
       accounts.delete(remote);
       earlier.accounts.delete(remote);
+    }
+
+    const waiting = state.remotes.filter((r) => r.needsGoogleProject).map((r) => r.name);
+    for (const remote of waiting) {
+      // Without folders, it's asked for when adding one.
+      if (setups.has(remote) || !state.folders.some((f) => f.remote === remote)) continue;
+      const url = `alto:///google-setup?remote=${encodeURIComponent(remote)}`;
+      const body = 'Its folders aren’t being synced until it’s done.';
+      native.showNotice(`setup:${remote}`, 'sign-in', `${remote} needs a one-time setup`, body, url);
+      setups.add(remote);
+    }
+    for (const remote of new Set([...setups, ...earlier.setups])) {
+      if (waiting.includes(remote)) continue;
+      // One from before may be about a project Google refused, which only a check finds out again.
+      if (!setups.has(remote) && !state.folders.every((f) => f.remote !== remote || settled(f.runtime))) continue;
+      native.cancelNotice(`setup:${remote}`);
+      setups.delete(remote);
+      earlier.setups.delete(remote);
     }
   };
 }

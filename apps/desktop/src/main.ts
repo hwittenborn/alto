@@ -11,11 +11,12 @@ import {
 import { NodeLocalFs, RcloneDaemon, SqliteStorage } from '@alto/node';
 import { app, BrowserWindow, dialog, Notification, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { copyFile, rm } from 'node:fs/promises';
+import { copyFile, readFile, rm } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import ipc from '@/ipc-main';
 import type { MainEvents } from '@/ipc-shared';
+import { stopWaitingForGoogleClientFile, waitForGoogleClientFile } from './main/google-client-file';
 import { assetPath, cacheDir, configDir, defaultRclone } from './main/paths';
 import {
   isAutostartEnabled,
@@ -204,6 +205,7 @@ function registerIpc(): void {
     if (win) fork(win).setDecorationInsets?.({ top, right, bottom, left });
   });
   ipc.on('app:quit', () => quit());
+  ipc.on('google:stop-waiting', () => stopWaitingForGoogleClientFile());
 
   ipc.handle('alto:invoke', async (_e, method, args) => {
     if (!alto) throw new Error('Alto is not running');
@@ -235,6 +237,16 @@ function registerIpc(): void {
   ipc.on('app:arm64-notice-shown', () => savePreferences({ ...loadPreferences(), arm64NoticeShown: true }));
   ipc.handle('app:get-autostart', isAutostartEnabled);
   ipc.handle('app:set-autostart', async (_e, enabled) => setAutostart(enabled));
+  ipc.handle('google:wait-client-file', async () => waitForGoogleClientFile(app.getPath('downloads')));
+  ipc.handle('google:choose-client-file', async (e) => {
+    const { filePaths } = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender)!, {
+      title: 'Choose the File From Google',
+      defaultPath: app.getPath('downloads'),
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+      properties: ['openFile'],
+    });
+    return filePaths[0] ? readFile(filePaths[0], 'utf8') : null;
+  });
 }
 
 function showNotice(notice: AttentionNotice): void {

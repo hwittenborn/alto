@@ -127,15 +127,31 @@ interface WelcomeProps {
   menu: GtkMenuModel;
 }
 
-/** Signing in to an account: a provider, its form, and the browser for OAuth providers. */
-function LoginFlow({ welcome, onLoggedIn }: { welcome?: WelcomeProps; onLoggedIn(name: string): void }) {
-  const form = useLoginForm('dropbox', onLoggedIn);
+/**
+ * Signing in to an account: a provider, its form, and the browser for OAuth
+ * providers. With `only`, just that provider's form and browser steps, without
+ * header bars.
+ */
+export function LoginFlow({
+  welcome,
+  only,
+  onGoogleDrive,
+  onLoggedIn,
+}: {
+  welcome?: WelcomeProps;
+  only?: ProviderId;
+  /** Google Drive was picked: GoogleDriveDialog sets it up. */
+  onGoogleDrive?(): void;
+  onLoggedIn(name: string): void;
+}) {
+  const form = useLoginForm(only ?? 'dropbox', onLoggedIn);
   const { provider, name, values, browser, signInTo, login, busy, nameError, advancedHelp } = form;
   const [stack, setStack] = useState<string[]>(['providers']);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const google = provider.id === 'gdrive';
 
   const pick = (id: ProviderId) => {
+    if (id === 'gdrive' && onGoogleDrive) return onGoogleDrive();
     form.open(id);
     setShowAdvanced(false);
     setStack(['providers', 'form']);
@@ -160,7 +176,7 @@ function LoginFlow({ welcome, onLoggedIn }: { welcome?: WelcomeProps; onLoggedIn
   const formPage = (
     <AdwToolbarView
       style={{ height: '100%' }}
-      topBars={<AdwHeaderBar titleWidget={<GtkWindowTitle title={provider.label} />} />}
+      topBars={!only && <AdwHeaderBar titleWidget={<GtkWindowTitle title={provider.label} />} />}
       content={
         <GtkScrolledWindow hscrollbarPolicy="never" style={{ height: '100%' }}>
           <AdwClamp maximumSize={440}>
@@ -259,7 +275,7 @@ function LoginFlow({ welcome, onLoggedIn }: { welcome?: WelcomeProps; onLoggedIn
   const browserPage = (
     <AdwToolbarView
       style={{ height: '100%' }}
-      topBars={<AdwHeaderBar showBackButton={false} titleWidget={<GtkWindowTitle title={provider.label} />} />}
+      topBars={!only && <AdwHeaderBar showBackButton={false} titleWidget={<GtkWindowTitle title={provider.label} />} />}
       content={
         <AdwStatusPage
           title={`Authenticating to ${signInTo}…`}
@@ -290,6 +306,16 @@ function LoginFlow({ welcome, onLoggedIn }: { welcome?: WelcomeProps; onLoggedIn
       }
     />
   );
+
+  const errorDialog = <ErrorDialog error={form.failure} onClose={form.clearFailure} />;
+  if (only) {
+    return (
+      <>
+        {stack.includes('browser') ? browserPage : formPage}
+        {errorDialog}
+      </>
+    );
+  }
 
   const providersPage = welcome ? (
     <AdwToolbarView
@@ -345,25 +371,29 @@ function LoginFlow({ welcome, onLoggedIn }: { welcome?: WelcomeProps; onLoggedIn
           { tag: 'browser', title: provider.label, canPop: false, children: browserPage },
         ]}
       />
-      <ErrorDialog error={form.failure} onClose={form.clearFailure} />
+      {errorDialog}
     </>
   );
 }
 
+interface LoginProps {
+  onGoogleDrive(): void;
+  onLoggedIn(name: string): void;
+}
+
 /** The login as the window's page, when there are no accounts yet. */
-export function LoginPage({ menu, onLoggedIn }: { menu: GtkMenuModel; onLoggedIn(name: string): void }) {
-  return <LoginFlow welcome={{ menu }} onLoggedIn={onLoggedIn} />;
+export function LoginPage({ menu, ...props }: LoginProps & { menu: GtkMenuModel }) {
+  return <LoginFlow welcome={{ menu }} {...props} />;
 }
 
 /** Adding another account. */
 export function LoginDialog({
   visible,
   onClosed,
-  onLoggedIn,
-}: {
+  ...props
+}: LoginProps & {
   visible: boolean;
   onClosed(): void;
-  onLoggedIn(name: string): void;
 }) {
   // A fresh flow each time, once the dialog has animated out, so it doesn't navigate back while closing.
   const [flow, setFlow] = useState(0);
@@ -376,7 +406,7 @@ export function LoginDialog({
       onClosed={onClosed}
       onHidden={() => setFlow((n) => n + 1)}
     >
-      <LoginFlow key={flow} onLoggedIn={onLoggedIn} />
+      <LoginFlow key={flow} {...props} />
     </AdwDialog>
   );
 }

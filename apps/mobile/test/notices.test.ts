@@ -61,3 +61,24 @@ test('keeps a sign-in notification until the account works again', () => {
   update(stateWith({ lastCheckedAt: 2 }));
   expect(native.cancelNotice).toHaveBeenCalledWith('account:nas');
 });
+
+test('keeps a Google Drive setup notification until the setup is done', () => {
+  const withDrive = (needsGoogleProject: boolean, runtime: Partial<FolderRuntime> = {}): AltoState => ({
+    ...stateWith(runtime),
+    remotes: [{ name: 'nas', provider: 'gdrive', needsGoogleProject } as AltoState['remotes'][number]],
+  });
+  const update = createNotices();
+  update(withDrive(true));
+  expect(native.showNotice).toHaveBeenCalledOnce();
+  expect(native.cancelNotice).not.toHaveBeenCalled();
+  update(withDrive(false));
+  expect(native.cancelNotice).toHaveBeenCalledWith('setup:nas');
+
+  // From before Alto was closed: it stays until a check finds nothing.
+  vi.clearAllMocks();
+  const updateAgain = createNotices();
+  updateAgain(withDrive(false));
+  expect(native.cancelNotice).not.toHaveBeenCalled();
+  updateAgain(withDrive(false, { lastCheckedAt: 1 }));
+  expect(native.cancelNotice).toHaveBeenCalledWith('setup:nas');
+});

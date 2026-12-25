@@ -3,6 +3,12 @@ import { shallow } from 'zustand/shallow';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { overallStatus } from './describe.ts';
 import { EXCLUSION_FILE_NAME, parseExclusionFile, serializeExclusionFile } from './exclusions.ts';
+import {
+  GOOGLE_PROJECT_HEADER,
+  googleProjectError,
+  parseGoogleClientFile,
+  usesSharedGoogleClient,
+} from './google-project.ts';
 
 import { baseName, formatLocalPath, isWithin, joinPath, normalizeLocalPath, normalizeRemotePath } from './paths.ts';
 import type { Platform } from './platform.ts';
@@ -16,7 +22,7 @@ import {
   signsInWithBrowser,
 } from './providers.ts';
 import { delay, errorText, type RcloneClient, rcloneErrorKind, type RcloneErrorKind } from './rclone/client.ts';
-import type { RcloneConfigOut } from './rclone/types.ts';
+import type { RcloneAbout, RcloneConfigOut } from './rclone/types.ts';
 import {
   type ActionError,
   type ActionResult,
@@ -29,13 +35,16 @@ import {
   type LoginView,
   type RemoteView,
 } from './state.ts';
-import { type AltoConfig, type AltoStorage, emptyConfig, type FolderRecord } from './storage.ts';
+import { type AltoConfig, type AltoStorage, emptyConfig, type FolderRecord, type RemoteRecord } from './storage.ts';
 import { SyncEngine, type SyncEngineOptions } from './sync/engine.ts';
 import type { ConflictChoice, ConflictResolution } from './sync/folder.ts';
 import type { ItemState, Side } from './sync/types.ts';
 import { validateLoginForm } from './validation.ts';
 
-export type AltoOptions = Omit<SyncEngineOptions, 'onChange'>;
+export interface AltoOptions extends Omit<SyncEngineOptions, 'onChange'> {
+  /** How long to wait for Google to make a new project usable, and how often to ask, in ms. */
+  googleProjectWait?: { timeout: number; interval: number };
+}
 
 /** Everything a UI needs: commands plus an observable state store. */
 export interface AltoClient extends AltoApi {
@@ -57,6 +66,8 @@ const LOGIN_ERRORS: Record<RcloneErrorKind, string> = {
   '2fa': 'A 2FA code is required to log in to this account. Provide one and try again.',
   auth: 'Unable to authenticate to the server. Check your login credentials and try again.',
 };
+
+const GOOGLE_PROJECT_MESSAGE = 'Google Drive needs a one-time setup before this folder can sync.';
 
 /** The views, with the previous object for each that didn't change: screens only draw those that did. */
 function keepUnchanged<T extends object>(previous: T[], next: T[]): T[] {
@@ -82,11 +93,20 @@ export class Alto {
   private readonly logins = new Map<string, LoginView & { abort: AbortController }>();
   private notifyScheduled = false;
   private started = false;
+  private readonly googleProjectWait: { timeout: number; interval: number };
+  /** Remotes whose project Google doesn't accept any more, and since when. */
+  private readonly refusedProjects = new Map<string, number>();
+  /** Folder errors already looked into. */
+  private readonly checkedErrors = new WeakSet<object>();
+  private readonly googleEmails = new Map<string, string>();
+  /** Setups in progress (`setGoogleProject`). */
+  private readonly projectSetups = new Map<RemoteRecord, Promise<ActionResult<{ project: string }>>>();
 
   constructor(options: AltoOptions) {
     this.rclone = options.rclone;
     this.storage = options.storage;
     this.platform = options.platform;
+    this.googleProjectWait = options.googleProjectWait ?? { timeout: 120_000, interval: 5_000 };
     this.store = createStore<AltoState>(() =>
       initialState(options.platform.localFs.homeDir, options.platform.hostName),
     );
@@ -107,11 +127,17 @@ export class Alto {
       const version = await this.rclone.version();
       this.config = await this.storage.loadConfig();
       await this.refreshRemotes();
-      for (const folder of this.config.folders) this.engine.add({ ...folder });
+      for (const r of this.config.remotes) this.applyGoogleProject(r.name, r.googleProject);
+      for (const folder of this.config.folders) {
+        if (!this.needsGoogleProject(folder.remote)) this.engine.add({ ...folder });
+      }
       if (this.store.getState().held === null) this.engine.start();
       // All at once: ready without the accounts would look like there are none.
       this.notify({ ready: true, rcloneVersion: version.version, error: null });
-      for (const remote of this.config.remotes) void this.refreshRemoteUsage(remote.name);
+      for (const remote of this.config.remotes) {
+        void this.refreshRemoteUsage(remote.name);
+        void this.findGoogleEmail(remote.name);
+      }
     } catch (err) {
       this.log('error', 'Failed to start', err);
       this.setState({
@@ -162,6 +188,16 @@ export class Alto {
 
   private notify(extra: Partial<Omit<AltoState, 'revision'>> = {}): void {
     this.notifyScheduled = false;
+    // Google can stop accepting a project (it was deleted, say), or accept it again.
+    for (const { id, remote } of this.config.folders) {
+      const runtime = this.engine.get(id)?.runtime;
+      if (runtime?.phase === 'error' && googleProjectError(runtime.message ?? '') && !this.checkedErrors.has(runtime)) {
+        this.checkedErrors.add(runtime);
+        void this.refreshRemoteUsage(remote);
+      } else if (runtime?.phase === 'idle' && runtime.lastCheckedAt! > (this.refusedProjects.get(remote) ?? Infinity)) {
+        this.refusedProjects.delete(remote);
+      }
+    }
     const remotes: RemoteView[] = this.config.remotes.map((r) => {
       const cfg = this.remoteConfigs.get(r.name) ?? {};
       return {
@@ -169,6 +205,8 @@ export class Alto {
         provider: r.provider,
         account: describeAccount(cfg),
         usage: this.usage.get(r.name) ?? null,
+        needsGoogleProject: this.needsGoogleProject(r.name),
+        googleEmail: this.googleEmails.get(r.name),
       };
     });
     const folders: FolderView[] = this.config.folders.map((f) => {
@@ -184,6 +222,10 @@ export class Alto {
         },
       };
     });
+    for (const f of folders) {
+      if (f.runtime.phase === 'error' && this.needsGoogleProject(f.remote))
+        f.runtime = { ...f.runtime, message: GOOGLE_PROJECT_MESSAGE };
+    }
     const logins = [...this.logins.values()].map(({ abort: _abort, ...view }) => view);
     const previous = this.store.getState();
     this.setState({
@@ -191,7 +233,7 @@ export class Alto {
       remotes: keepUnchanged(previous.remotes, remotes),
       folders: keepUnchanged(previous.folders, folders),
       logins,
-      overall: overallStatus(folders),
+      overall: overallStatus(folders, remotes),
     });
   }
 
@@ -225,6 +267,63 @@ export class Alto {
       }
     }
     if (changed) await this.saveConfig();
+  }
+
+  /** Whether a remote is a Google Drive account without a (working) project of the user's own. */
+  private needsGoogleProject(name: string): boolean {
+    const record = this.config.remotes.find((r) => r.name === name);
+    return (
+      record?.provider === 'gdrive' &&
+      (!record.googleProject || this.refusedProjects.has(name)) &&
+      usesSharedGoogleClient(this.remoteConfigs.get(name) ?? {})
+    );
+  }
+
+  /** Tell rclone which project a remote's requests count against. */
+  private applyGoogleProject(remote: string, project?: string): void {
+    this.rclone.setRemoteHeaders(remote, project ? { [GOOGLE_PROJECT_HEADER]: project } : {});
+  }
+
+  /** Look up which Google account a remote's project has to be made with. The setup does without if this fails. */
+  private async findGoogleEmail(name: string): Promise<void> {
+    const readToken = async () => JSON.parse((await this.rclone.dumpConfig())[name]?.token || 'null');
+    while (this.needsGoogleProject(name) && !this.googleEmails.has(name)) {
+      try {
+        let token = await readToken();
+        if (token && !(Date.parse(token.expiry) > Date.now() + 60_000)) {
+          // Any request has rclone get a new one, even if it's turned down.
+          await this.rclone.about(`${name}:`).catch(() => {});
+          token = await readToken();
+        }
+        if (!token) return;
+        const res = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', {
+          headers: { Authorization: `Bearer ${token.access_token}` },
+          signal: AbortSignal.timeout(30_000),
+        });
+        // Unless the account was removed meanwhile.
+        if (res.ok && this.needsGoogleProject(name)) this.googleEmails.set(name, (await res.json()).user.emailAddress);
+        return this.notify();
+      } catch (err) {
+        // Likely offline, such as when Alto starts along with the computer.
+        this.log('debug', "Couldn't look up the Google account", err);
+        await delay(60_000);
+      }
+    }
+  }
+
+  /** Try a remote's new project. Google can turn one down for a few minutes after it's made. */
+  private async askGoogle(record: RemoteRecord): Promise<RcloneAbout> {
+    const { timeout, interval } = this.googleProjectWait;
+    const deadline = Date.now() + timeout;
+    for (;;) {
+      try {
+        return await this.rclone.about(`${record.name}:`);
+      } catch (err) {
+        const retry = googleProjectError(String(err)) && Date.now() + interval <= deadline;
+        if (!retry || !this.config.remotes.includes(record)) throw err;
+        await delay(interval);
+      }
+    }
   }
 
   /** Log in, in the browser where the provider asks for that. Progress is reported in `state.logins`. */
@@ -287,6 +386,7 @@ export class Alto {
     await this.refreshRemotes();
     this.notify();
     void this.refreshRemoteUsage(name);
+    void this.findGoogleEmail(name);
     return { ok: true, value: { name } };
   }
 
@@ -370,6 +470,9 @@ export class Alto {
     await this.saveConfig();
     await this.rclone.deleteRemote(name).catch((err) => this.log('warn', 'config/delete failed', err));
     await this.rclone.clearFsCache().catch(() => {});
+    this.applyGoogleProject(name);
+    this.refusedProjects.delete(name);
+    this.googleEmails.delete(name);
     this.engine.forgetRemoteInfo(name);
     this.remoteConfigs.delete(name);
     this.usage.delete(name);
@@ -377,11 +480,16 @@ export class Alto {
   }
 
   async refreshRemoteUsage(name: string): Promise<void> {
+    if (this.needsGoogleProject(name)) return;
     try {
       const about = await this.rclone.about(`${name}:`);
       this.usage.set(name, { used: about.used, total: about.total, free: about.free });
-    } catch {
+    } catch (err) {
       this.usage.set(name, null);
+      if (googleProjectError(String(err))) {
+        this.refusedProjects.set(name, Date.now());
+        void this.findGoogleEmail(name);
+      }
     }
     this.scheduleNotify();
   }
@@ -423,6 +531,68 @@ export class Alto {
     return { ok: true, value: { path: folder } };
   }
 
+  /**
+   * Count a Google Drive account's requests against the user's own project,
+   * from the file that `googleProjectSetupUrl` downloads, if Google accepts it.
+   */
+  async setGoogleProject(remote: string, clientFile: string): Promise<ActionResult<{ project: string }>> {
+    const record = this.config.remotes.find((r) => r.name === remote);
+    if (!record || record.provider !== 'gdrive')
+      return fail('unknown-remote', `'${remote}' isn't a Google Drive account.`);
+    // One at a time: they'd change the project under each other's requests.
+    const running = this.projectSetups.get(record);
+    if (running) return running;
+    const setup = this.setUpGoogleProject(record, clientFile).finally(() => this.projectSetups.delete(record));
+    this.projectSetups.set(record, setup);
+    return setup;
+  }
+
+  private async setUpGoogleProject(
+    record: RemoteRecord,
+    clientFile: string,
+  ): Promise<ActionResult<{ project: string }>> {
+    const remote = record.name;
+    const project = parseGoogleClientFile(clientFile);
+    if (!project) {
+      return fail('invalid', 'That isn’t the file Google’s setup downloads', {
+        body: 'Choose the file that starts with “client_secret_”, which Google downloads when you click Download JSON.',
+      });
+    }
+
+    // Try the project before keeping it.
+    const previous = record.googleProject;
+    const tryProject = async (p?: string) => {
+      this.applyGoogleProject(remote, p);
+      await this.rclone.clearFsCache().catch(() => {});
+    };
+    await tryProject(project);
+    let about;
+    try {
+      about = await this.askGoogle(record);
+      record.googleProject = project;
+      await this.saveConfig();
+    } catch (err) {
+      record.googleProject = previous;
+      await tryProject(previous);
+      const detail = errorText(err);
+      if (about) {
+        const body = 'Check that your disk isn’t full, then choose the file again.';
+        return fail('storage', 'Unable to save the setup', { body, detail });
+      }
+      const body = googleProjectError(detail) ?? 'Check your internet connection and try again.';
+      return fail('google-project', 'That Didn’t Work', { body, detail });
+    }
+    this.refusedProjects.delete(remote);
+    this.usage.set(remote, { used: about.used, total: about.total, free: about.free });
+    for (const folder of this.config.folders) {
+      if (folder.remote === remote) this.engine.add({ ...folder });
+    }
+    // Folders that were there already are waiting for their next check.
+    this.engine.syncAll(remote);
+    this.notify();
+    return { ok: true, value: { project } };
+  }
+
   // --- folders ---------------------------------------------------------------
 
   async addFolder(input: AddFolderInput): Promise<ActionResult<{ id: string }>> {
@@ -439,6 +609,9 @@ export class Alto {
 
     if (!this.remoteConfigs.has(remote)) {
       return fail('unknown-remote', `The remote '${remote}' is missing from rclone's configuration.`);
+    }
+    if (this.needsGoogleProject(remote)) {
+      return fail('google-project', 'Google Drive needs a one-time setup first');
     }
     const stat = await fs.stat(localPath);
     if (!stat) return fail('local-missing', "The local folder doesn't exist");

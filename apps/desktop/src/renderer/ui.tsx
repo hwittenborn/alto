@@ -49,4 +49,7 @@ export const host = {
   arm64NoticeShown: () => window.electronAPI.send('app:arm64-notice-shown'),
   autostart: () => window.electronAPI.invoke('app:get-autostart'),
   setAutostart: (enabled: boolean) => window.electronAPI.invoke('app:set-autostart', enabled),
+  waitForGoogleClientFile: () => window.electronAPI.invoke('google:wait-client-file'),
+  stopWaitingForGoogleClientFile: () => window.electronAPI.send('google:stop-waiting'),
+  chooseGoogleClientFile: () => window.electronAPI.invoke('google:choose-client-file'),
 };

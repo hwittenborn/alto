@@ -15,6 +15,10 @@ export interface RemoteView {
   /** Short account description (`alice@cloud.example.com`), when known. */
   account: string | null;
   usage: RemoteUsage | null;
+  /** A Google Drive account that doesn't sync until it has a project (see `setGoogleProject`). */
+  needsGoogleProject?: boolean;
+  /** The email of a Google Drive account that needs a project, once it's known. */
+  googleEmail?: string;
 }
 
 export interface FolderView extends FolderRecord {
@@ -109,6 +113,7 @@ export const ALTO_API_METHODS = [
   'resolveMassDeletion',
   'syncNow',
   'syncRemote',
+  'setGoogleProject',
 ] as const satisfies ReadonlyArray<keyof Alto>;
 
 export type AltoApiMethod = (typeof ALTO_API_METHODS)[number];

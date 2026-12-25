@@ -25,13 +25,13 @@ function CloudCard({ remote }: { remote: RemoteView }) {
   const router = useRouter();
   const folders = useFolders(remote.name);
   const [track] = useState(progressTracker);
-  const { kind, message } = overallStatus(folders);
+  const { kind, message } = overallStatus(folders, [remote]);
   // A sync says so, and what needs the user is back when it's over.
-  const problems = kind === 'syncing' ? 0 : countProblems(folders);
+  const problems = kind === 'syncing' ? 0 : countProblems(folders) + (remote.needsGoogleProject ? 1 : 0);
   // Nothing is held off in an account without folders, or with only paused ones.
   const held = useAltoState((s) => s.held);
   const waiting = folders.length > 0 && kind !== 'paused' ? held : null;
-  const status = folders.length === 0 ? 'loading' : problems > 0 ? 'warning' : waiting !== null ? 'offline' : kind;
+  const status = problems > 0 ? 'warning' : folders.length === 0 ? 'loading' : waiting !== null ? 'offline' : kind;
   return (
     <Panel
       roomy
@@ -39,7 +39,7 @@ function CloudCard({ remote }: { remote: RemoteView }) {
       start={<ProviderAvatar provider={remote.provider} size={44} />}
       title={remote.name}
       large
-      detail={problems > 0 ? attentionText(problems) : (waiting ?? message)}
+      detail={remote.needsGoogleProject ? message : problems > 0 ? attentionText(problems) : (waiting ?? message)}
       progress={track(folders)}
       alarming={problems > 0}
       end={<StatusIcon status={status === 'loading' ? 'awaiting' : status === 'done' ? 'synced' : status} />}
