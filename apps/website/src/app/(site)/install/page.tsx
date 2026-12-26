@@ -1,6 +1,6 @@
 /**
  * Installing Alto, by operating system (marked in their logos, dimmed; the
- * packages in their own brand colors): Linux (the Snap Store, Flathub, a
+ * packages in their own brand colors): Linux (Flathub, the Snap Store, a
  * .deb, an .rpm or an AppImage), then Windows, macOS, Android and iOS, coming
  * soon.
  *
@@ -19,7 +19,7 @@ import { LINKS } from '../../../lib/site';
 export const metadata: Metadata = {
   title: { absolute: 'Install Alto' },
   description:
-    'Install Alto on Linux from the Snap Store or Flathub, or as a .deb, .rpm or AppImage. Windows, macOS, Android and iOS are coming soon.',
+    'Install Alto on Linux from Flathub or the Snap Store, or as a .deb, .rpm or AppImage. Windows, macOS, Android and iOS are coming soon.',
   alternates: { canonical: '/install' },
 };
 
@@ -72,6 +72,16 @@ const soon = [
 
 const packages: Package[] = [
   {
+    id: 'flathub',
+    name: 'Flathub',
+    note: 'Any distribution with Flatpak. Keeps itself up to date.',
+    icon: icon('simple-icons:flathub'),
+    // Flathub's mark is black: the page's text color, so it shows at night too.
+    color: 'var(--fg)',
+    action: { label: 'Get it on Flathub', href: LINKS.flathub },
+    recommended: true,
+  },
+  {
     id: 'snap',
     name: 'Snap Store',
     note: 'Any distribution with snaps. Keeps itself up to date.',
@@ -80,15 +90,6 @@ const packages: Package[] = [
     action: { label: 'Open in Snap Store', href: LINKS.snapApp },
     also: { label: 'snapcraft.io', href: LINKS.snap },
     recommended: true,
-  },
-  {
-    id: 'flathub',
-    name: 'Flathub',
-    note: 'Any distribution with Flatpak. Keeps itself up to date.',
-    icon: icon('simple-icons:flathub'),
-    // Flathub's mark is black: the page's text color, so it shows at night too.
-    color: 'var(--fg)',
-    action: { label: 'Get it on Flathub', href: LINKS.flathub },
   },
   {
     id: 'deb',
