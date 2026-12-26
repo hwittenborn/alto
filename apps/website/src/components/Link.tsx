@@ -1,6 +1,6 @@
 /**
  * A link. One to another site opens in a new tab; not a download (it'd leave
- * an empty one) or an app link like snap:// (it opens an app, not a page).
+ * an empty one).
  */
 import type { AnchorHTMLAttributes } from 'react';
 import { isExternal } from '../lib/site';

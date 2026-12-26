@@ -52,8 +52,6 @@ interface Package {
   color: string;
   /** The main action. */
   action: { label: string; href: string; download?: boolean };
-  /** Somewhere else to get it, mentioned after the note. */
-  also?: { label: string; href: string };
   recommended?: boolean;
 }
 
@@ -87,8 +85,7 @@ const packages: Package[] = [
     note: 'Any distribution with snaps. Keeps itself up to date.',
     icon: icon('simple-icons:snapcraft'),
     color: '#E95420',
-    action: { label: 'Open in Snap Store', href: LINKS.snapApp },
-    also: { label: 'snapcraft.io', href: LINKS.snap },
+    action: { label: 'Get it on the Snap Store', href: LINKS.snap },
     recommended: true,
   },
   {
@@ -130,7 +127,7 @@ const packages: Package[] = [
 function PackageRow({ p }: { p: Package }) {
   return (
     <li
-      className={`grid grid-cols-[36px_minmax(0,1fr)_196px] items-center gap-[18px] py-4 [&+&]:[border-top:1px_solid_var(--line)] max-[560px]:grid-cols-[36px_minmax(0,1fr)] max-[560px]:gap-x-3.5 max-[560px]:gap-y-3`}
+      className={`grid grid-cols-[36px_minmax(0,1fr)_218px] items-center gap-[18px] py-4 [&+&]:[border-top:1px_solid_var(--line)] max-[560px]:grid-cols-[36px_minmax(0,1fr)] max-[560px]:gap-x-3.5 max-[560px]:gap-y-3`}
       id={p.id}
     >
       <Icon
@@ -160,12 +157,6 @@ function PackageRow({ p }: { p: Package }) {
             </>
           )}
           {p.note}
-          {p.also && (
-            <>
-              {' '}
-              Also on <Link href={p.also.href}>{p.also.label}</Link>.
-            </>
-          )}
         </p>
       </div>
       <Link
