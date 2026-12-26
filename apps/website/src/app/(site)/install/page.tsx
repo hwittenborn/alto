@@ -52,8 +52,6 @@ interface Package {
   color: string;
   /** The main action. */
   action: { label: string; href: string; download?: boolean };
-  /** Somewhere else to get it, mentioned after the note. */
-  also?: { label: string; href: string };
   recommended?: boolean;
 }
 
@@ -87,8 +85,7 @@ const packages: Package[] = [
     note: 'Any distribution with snaps. Keeps itself up to date.',
     icon: icon('simple-icons:snapcraft'),
     color: '#E95420',
-    action: { label: 'Open in Snap Store', href: LINKS.snapApp },
-    also: { label: 'snapcraft.io', href: LINKS.snap },
+    action: { label: 'Get it on Snapcraft', href: LINKS.snap },
     recommended: true,
   },
   {
@@ -160,12 +157,6 @@ function PackageRow({ p }: { p: Package }) {
             </>
           )}
           {p.note}
-          {p.also && (
-            <>
-              {' '}
-              Also on <Link href={p.also.href}>{p.also.label}</Link>.
-            </>
-          )}
         </p>
       </div>
       <Link
