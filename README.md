@@ -1,6 +1,9 @@
 # Alto
 
 <div>
+  <a href="https://flathub.org/apps/com.hunterwittenborn.Alto">
+     <img width="138" alt="Get it on Flathub" src="https://flathub.org/api/badge?svg&locale=en" />
+  </a>
   <a href="https://snapcraft.io/alto">
      <img width="150" alt="Get it from the Snap Store" src=https://snapcraft.io/en/dark/install.svg />
   </a>

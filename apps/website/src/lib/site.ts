@@ -3,6 +3,7 @@
 export const SITE = 'https://alto.hunterwittenborn.com';
 
 export const LINKS = {
+  flathub: 'https://flathub.org/apps/com.hunterwittenborn.Alto',
   snap: 'https://snapcraft.io/alto',
   /** Opens Alto in the desktop's Snap Store app. */
   snapApp: 'snap://alto',

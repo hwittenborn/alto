@@ -1,8 +1,8 @@
 /**
  * Installing Alto, by operating system (marked in their logos, dimmed; the
- * packages in their own brand colors): Linux (the Snap Store, a .deb, an
- * .rpm or an AppImage; Flathub soon), then Windows, macOS, Android and iOS,
- * coming soon.
+ * packages in their own brand colors): Linux (the Snap Store, Flathub, a
+ * .deb, an .rpm or an AppImage), then Windows, macOS, Android and iOS, coming
+ * soon.
  *
  * The packages' names and links follow the version in the repository's
  * package.json (release-please sets it at each release), so the page stays
@@ -19,7 +19,7 @@ import { LINKS } from '../../../lib/site';
 export const metadata: Metadata = {
   title: { absolute: 'Install Alto' },
   description:
-    'Install Alto on Linux from the Snap Store, or as a .deb, .rpm or AppImage. Flathub, Windows, macOS, Android and iOS are coming soon.',
+    'Install Alto on Linux from the Snap Store or Flathub, or as a .deb, .rpm or AppImage. Windows, macOS, Android and iOS are coming soon.',
   alternates: { canonical: '/install' },
 };
 
@@ -50,8 +50,8 @@ interface Package {
   icon: string;
   /** The brand color behind its mark. */
   color: string;
-  /** The main action, or none yet (coming soon). */
-  action?: { label: string; href: string; download?: boolean };
+  /** The main action. */
+  action: { label: string; href: string; download?: boolean };
   /** Somewhere else to get it, mentioned after the note. */
   also?: { label: string; href: string };
   recommended?: boolean;
@@ -80,6 +80,15 @@ const packages: Package[] = [
     action: { label: 'Open in Snap Store', href: LINKS.snapApp },
     also: { label: 'snapcraft.io', href: LINKS.snap },
     recommended: true,
+  },
+  {
+    id: 'flathub',
+    name: 'Flathub',
+    note: 'Any distribution with Flatpak. Keeps itself up to date.',
+    icon: icon('simple-icons:flathub'),
+    // Flathub's mark is black: the page's text color, so it shows at night too.
+    color: 'var(--fg)',
+    action: { label: 'Get it on Flathub', href: LINKS.flathub },
   },
   {
     id: 'deb',
@@ -115,20 +124,12 @@ const packages: Package[] = [
     color: '#5C8FCB',
     action: { label: 'Download AppImage', href: releaseFile(`Alto-${version}-x64.AppImage`), download: true },
   },
-  {
-    id: 'flathub',
-    name: 'Flathub',
-    note: 'Any distribution with Flatpak.',
-    icon: icon('simple-icons:flathub'),
-    // Flathub's mark is black: the page's text color, so it shows at night too.
-    color: 'var(--fg)',
-  },
 ];
 
 function PackageRow({ p }: { p: Package }) {
   return (
     <li
-      className={`grid grid-cols-[36px_minmax(0,1fr)_196px] items-center gap-[18px] py-4 [&+&]:[border-top:1px_solid_var(--line)] max-[560px]:grid-cols-[36px_minmax(0,1fr)] max-[560px]:gap-x-3.5 max-[560px]:gap-y-3 ${p.action ? '' : '[&_.tile]:opacity-55'}`}
+      className={`grid grid-cols-[36px_minmax(0,1fr)_196px] items-center gap-[18px] py-4 [&+&]:[border-top:1px_solid_var(--line)] max-[560px]:grid-cols-[36px_minmax(0,1fr)] max-[560px]:gap-x-3.5 max-[560px]:gap-y-3`}
       id={p.id}
     >
       <Icon
@@ -140,7 +141,6 @@ function PackageRow({ p }: { p: Package }) {
         <h3 className="flex items-center gap-2 text-[1.05rem] font-medium m-0 [&_code]:text-[0.92em] [&_code]:py-px [&_code]:px-[7px] [&_code]:rounded-md [&_code]:bg-bg [&_code]:shadow-[inset_0_0_0_1px_var(--line)]">
           {p.code ? <code>{p.name}</code> : p.name}
           {p.recommended && <span className="chip">Recommended</span>}
-          {!p.action && <span className="chip">Coming soon</span>}
         </h3>
         <p className="text-muted text-[0.9rem] leading-[1.45] mt-[3px] mb-0 mx-0">
           {p.distros && (
@@ -167,16 +167,14 @@ function PackageRow({ p }: { p: Package }) {
           )}
         </p>
       </div>
-      {p.action && (
-        <a
-          className={`button primary small w-full whitespace-nowrap max-[560px]:col-span-full`}
-          href={p.action.href}
-          download={p.action.download ? '' : undefined}
-        >
-          <Icon svg={downloadIcon()} />
-          {p.action.label}
-        </a>
-      )}
+      <Link
+        className={`button primary small w-full whitespace-nowrap max-[560px]:col-span-full`}
+        href={p.action.href}
+        download={p.action.download ? '' : undefined}
+      >
+        <Icon svg={downloadIcon()} />
+        {p.action.label}
+      </Link>
     </li>
   );
 }
