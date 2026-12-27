@@ -80,7 +80,14 @@ export interface RcloneClientOptions {
   user?: string;
   pass?: string;
   /** Custom fetch implementation (React Native, tests, …). Defaults to global fetch. */
-  fetch?: typeof fetch;
+  fetch?: (url: string, init: RcloneRequest) => Promise<Response>;
+}
+
+export interface RcloneRequest {
+  method: string;
+  headers: Record<string, string>;
+  body: string;
+  signal?: AbortSignal;
 }
 
 export interface CallOptions {
@@ -120,7 +127,7 @@ export function delay(ms: number, signal?: AbortSignal): Promise<void> {
 export class RcloneClient {
   readonly url: string;
   private readonly authHeader?: string;
-  private readonly fetchImpl: typeof fetch;
+  private readonly fetchImpl: NonNullable<RcloneClientOptions['fetch']>;
 
   constructor(options: RcloneClientOptions) {
     this.url = options.url.endsWith('/') ? options.url : `${options.url}/`;
@@ -145,7 +152,8 @@ export class RcloneClient {
       });
     } catch (err) {
       if (options.signal?.aborted) throw err;
-      throw new RcloneError(method, `Unable to reach rclone: ${errorText(err)}`, 0);
+      // Node's own message is just "fetch failed": the reason is in its cause.
+      throw new RcloneError(method, `Unable to reach rclone: ${errorText((err as Error).cause ?? err)}`, 0);
     }
 
     const text = await response.text();

@@ -13,6 +13,7 @@ export {
   type RcloneClientOptions,
   RcloneError,
   rcloneErrorKind,
+  type RcloneRequest,
 } from './rclone/client.ts';
 export * from './rclone/time.ts';
 export type * from './rclone/types.ts';
