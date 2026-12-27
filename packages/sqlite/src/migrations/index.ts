@@ -1,5 +1,6 @@
 import type { Migration, MigrationProvider } from 'kysely/migration';
 import * as initial from './0001-initial.ts';
+import * as googleProject from './0002-google-project.ts';
 
 /**
  * Every migration, in order. They're imported rather than read from a folder
@@ -7,6 +8,7 @@ import * as initial from './0001-initial.ts';
  */
 const migrations: Record<string, Migration> = {
   '0001-initial': initial,
+  '0002-google-project': googleProject,
 };
 
 export const migrationProvider: MigrationProvider = {

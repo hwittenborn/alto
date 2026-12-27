@@ -65,6 +65,7 @@ export class SqliteStorage implements AltoStorage {
         // rclone remote: it keeps syncing.
         provider: r.provider !== null && isProviderId(r.provider) ? r.provider : null,
         addedAt: r.added_at,
+        ...(r.google_project ? { googleProject: r.google_project } : {}),
       })),
       folders: folders.map((f) => ({
         id: f.id,
@@ -101,11 +102,19 @@ export class SqliteStorage implements AltoStorage {
       if (config.remotes.length > 0) {
         await trx
           .insertInto('remotes')
-          .values(config.remotes.map((r) => ({ name: r.name, provider: r.provider, added_at: r.addedAt })))
+          .values(
+            config.remotes.map((r) => ({
+              name: r.name,
+              provider: r.provider,
+              added_at: r.addedAt,
+              google_project: r.googleProject ?? null,
+            })),
+          )
           .onConflict((oc) =>
             oc.column('name').doUpdateSet((eb) => ({
               provider: eb.ref('excluded.provider'),
               added_at: eb.ref('excluded.added_at'),
+              google_project: eb.ref('excluded.google_project'),
             })),
           )
           .execute();

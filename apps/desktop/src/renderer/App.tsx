@@ -28,6 +28,7 @@ import { AboutDialog, PreferencesDialog } from './components/AppDialogs';
 import { ErrorDialog } from './components/ErrorDialog';
 import { FolderList } from './components/FolderList';
 import { FolderPage } from './components/FolderPage';
+import { GoogleDriveDialog } from './components/GoogleDriveDialog';
 import { LoginDialog, LoginPage } from './components/LoginDialog';
 import { buildMainMenu, Sidebar } from './components/Sidebar';
 import { host, ToastProvider, useRetained, useToast } from './ui';
@@ -485,7 +486,13 @@ function Shell() {
     );
   const sidebarMoving = useSidebarMotion(railed, splitViewRef, fullSidebarWidth);
   const [showContent, setShowContent] = useState(false);
-  const [dialog, setDialog] = useState<'login' | 'add-folder' | 'about' | 'preferences' | null>(null);
+  const [dialog, setDialog] = useState<'login' | 'google-login' | 'add-folder' | 'about' | 'preferences' | null>(null);
+  // Google Drive accounts waiting for their one-time setup. Its dialog comes
+  // back each time Alto starts or the account is selected.
+  const needsGoogleProject = useAltoState((s) => s.remotes.filter((r) => r.needsGoogleProject).map((r) => r.name));
+  const [setupDismissed, setSetupDismissed] = useState<string[]>([]);
+  const setupCandidates = needsGoogleProject.filter((name) => !setupDismissed.includes(name));
+  const setupRemote = dialog ? null : (setupCandidates.find((n) => n === selected) ?? setupCandidates[0] ?? null);
 
   // Keep a valid selection.
   useEffect(() => {
@@ -498,12 +505,23 @@ function Shell() {
   }, [remotes, selected, collapsed]);
 
   const select = useCallback((name: string) => {
+    setSetupDismissed((names) => names.filter((n) => n !== name));
     setSelected((current) => {
       if (current !== name) setStack(['folders']);
       return name;
     });
     setShowContent(true);
   }, []);
+
+  // A new Google Drive account goes on to its one-time setup in the same
+  // dialog, once it's in the state that says whether it needs one.
+  const [googleLoggedIn, setGoogleLoggedIn] = useState<string | null>(null);
+  useEffect(() => {
+    if (googleLoggedIn === null || !remotes.includes(googleLoggedIn)) return;
+    setGoogleLoggedIn(null);
+    setDialog(null);
+    select(googleLoggedIn);
+  }, [googleLoggedIn, remotes, select]);
 
   // Notification clicks ask to show a folder.
   useEffect(
@@ -622,7 +640,7 @@ function Shell() {
     <>
       {remotes.length === 0 ? (
         // No accounts: logging in to one is the whole window.
-        <LoginPage menu={mainMenu} onLoggedIn={select} />
+        <LoginPage menu={mainMenu} onGoogleDrive={() => setDialog('google-login')} onLoggedIn={select} />
       ) : (
         <AdwBreakpointBin breakpoints={breakpoints} style={{ height: '100%' }}>
           <AdwNavigationSplitView
@@ -659,6 +677,7 @@ function Shell() {
       <LoginDialog
         visible={dialog === 'login'}
         onClosed={() => setDialog(null)}
+        onGoogleDrive={() => setDialog('google-login')}
         onLoggedIn={(name) => {
           setDialog(null);
           select(name);
@@ -675,6 +694,16 @@ function Shell() {
           }}
         />
       )}
+      <GoogleDriveDialog
+        signIn={dialog === 'google-login'}
+        remote={setupRemote}
+        onLoggedIn={setGoogleLoggedIn}
+        onClosed={() => {
+          setDialog(null);
+          // Don't go on to the next account's setup either.
+          setSetupDismissed(needsGoogleProject);
+        }}
+      />
       <AboutDialog visible={dialog === 'about'} onClosed={() => setDialog(null)} />
       <PreferencesDialog visible={dialog === 'preferences'} onClosed={() => setDialog(null)} />
       <Arm64Notice />

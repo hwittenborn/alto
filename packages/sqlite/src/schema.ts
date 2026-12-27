@@ -9,6 +9,7 @@ export interface RemotesTable {
   name: string;
   provider: string | null;
   added_at: number;
+  google_project: string | null;
 }
 
 export interface FoldersTable {

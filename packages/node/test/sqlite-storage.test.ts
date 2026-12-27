@@ -54,6 +54,16 @@ describe('SqliteStorage', () => {
     await storage.close();
   });
 
+  it("keeps a Google Drive remote's project", async () => {
+    const storage = new SqliteStorage(dbFile());
+    const drive = { name: 'drive', provider: 'gdrive' as const, addedAt: 4 };
+    await storage.saveConfig({ remotes: [drive], folders: [] });
+    expect((await storage.loadConfig()).remotes[0]).toEqual(drive);
+    await storage.saveConfig({ remotes: [{ ...drive, googleProject: 'alto-123456' }], folders: [] });
+    expect((await storage.loadConfig()).remotes[0]!.googleProject).toBe('alto-123456');
+    await storage.close();
+  });
+
   it('a provider Alto no longer offers becomes a plain rclone remote', async () => {
     const storage = new SqliteStorage(dbFile());
     await storage.saveConfig({ remotes: [{ name: 'Home', provider: 'sftp' as never, addedAt: 1 }], folders: [] });

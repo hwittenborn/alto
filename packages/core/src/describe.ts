@@ -128,9 +128,13 @@ function folderName(folder: FolderView): string {
  * 5. `loading`: a folder hasn't been checked yet, or not since it was resumed.
  * 6. `done`: everything was in sync at the last checks.
  *
- * Paused folders only count for 2.
+ * Paused folders only count for 2. A Google Drive account that needs its
+ * one-time setup is a `warning` too, right after 1.
  */
-export function overallStatus(folders: FolderView[]): OverallStatus {
+export function overallStatus(
+  folders: FolderView[],
+  remotes: Pick<RemoteView, 'name' | 'needsGoogleProject'>[] = [],
+): OverallStatus {
   const active = folders.filter((f) => f.runtime.phase !== 'paused');
   const checks = active.map((f) => f.runtime.lastCheckedAt);
   const lastCheckedAt = checks.length > 0 && checks.every((t) => t !== null) ? Math.min(...(checks as number[])) : null;
@@ -142,12 +146,17 @@ export function overallStatus(folders: FolderView[]): OverallStatus {
     lastCheckedAt,
   });
 
-  if (folders.length === 0) return status('done', 'No folders are being synced.');
+  const setup = remotes.filter((r) => r.needsGoogleProject);
+  if (folders.length === 0 && setup.length === 0) return status('done', 'No folders are being synced.');
   const busy = folders.filter(isBusy);
   if (busy.length === 1) return status('syncing', `Syncing '${folderName(busy[0]!)}'…`);
   if (busy.length > 1) return status('syncing', `Syncing ${busy.length} folders…`);
-  if (active.length === 0) return status('paused', 'Syncing is paused.');
   const problems = countProblems(folders);
+  if (setup.length > 0) {
+    const who = setup.length === 1 ? `'${setup[0]!.name}' needs` : `${setup.length} Google Drive accounts need`;
+    return status('warning', `${who} a one-time setup.`, Math.max(problems, setup.length));
+  }
+  if (active.length === 0) return status('paused', 'Syncing is paused.');
   if (problems > 0) return status('warning', attentionText(problems), problems);
   const offline = [...new Set(active.filter((f) => f.runtime.phase === 'offline').map((f) => f.remote))];
   if (offline.length === 1) return status('offline', `Unable to connect to '${offline[0]}'.`);

@@ -23,6 +23,8 @@ declare class AltoAndroid extends NativeModule<Events> {
   stat(path: string): Promise<{ isDir: boolean } | null>;
   readTextFile(path: string): Promise<string | null>;
   writeTextFile(path: string, content: string): Promise<void>;
+  /** The newest `client_secret_*.json` in Downloads, if it's from after `since` (in ms). */
+  readGoogleClientFile(since: number): Promise<string | null>;
   watch(path: string): number;
   unwatch(watcher: number): void;
 

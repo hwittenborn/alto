@@ -1,3 +1,4 @@
+import { googleProjectError } from '../google-project.ts';
 import type {
   RcloneAbout,
   RcloneConfigCreateOptions,
@@ -27,6 +28,8 @@ export class RcloneError extends Error {
 
   /** Whether this is a "not found" type error (missing file or directory). */
   get isNotFound(): boolean {
+    // Google says a deleted project is "not found": that's no word on the file.
+    if (googleProjectError(this.message)) return false;
     return (
       this.status === 404 ||
       /directory not found|object not found|file not found|not found|no such file/i.test(this.message)
@@ -121,6 +124,7 @@ export class RcloneClient {
   readonly url: string;
   private readonly authHeader?: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly remoteHeaders = new Map<string, { Key: string; Value: string }[]>();
 
   constructor(options: RcloneClientOptions) {
     this.url = options.url.endsWith('/') ? options.url : `${options.url}/`;
@@ -130,8 +134,24 @@ export class RcloneClient {
     this.fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
+  /**
+   * Send these HTTP headers with every request rclone makes to a remote. rclone
+   * has no setting for that, so each call that names the remote carries them.
+   * rclone keeps using the old ones until `clearFsCache`.
+   */
+  setRemoteHeaders(remote: string, headers: Record<string, string>): void {
+    this.remoteHeaders.set(
+      remote,
+      Object.entries(headers).map(([Key, Value]) => ({ Key, Value })),
+    );
+  }
+
   /** Call any rc method. */
   async call<T = unknown>(method: string, params: Record<string, unknown> = {}, options: CallOptions = {}): Promise<T> {
+    const Headers = [params.fs, params.srcFs, params.dstFs].flatMap(
+      (fs) => (typeof fs === 'string' && this.remoteHeaders.get(fs.split(/[:,]/)[0]!)) || [],
+    );
+    if (Headers.length > 0) params = { ...params, _config: { Headers } };
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (this.authHeader) headers.Authorization = this.authHeader;
 
