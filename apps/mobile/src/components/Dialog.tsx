@@ -8,12 +8,22 @@ interface DialogProps {
   children?: ReactNode;
   /** Buttons that close it and do something. Without any, the dialog only tells. */
   actions?: { label: string; enabled?: boolean; run(): void }[];
+  /** What the button that only closes it says. */
+  dismissLabel?: string;
   /** Leave closing it to the actions. */
   keepOpen?: boolean;
   onClose(): void;
 }
 
-export function Dialog({ title, text, children, actions = [], keepOpen, onClose }: DialogProps) {
+export function Dialog({
+  title,
+  text,
+  children,
+  actions = [],
+  dismissLabel = actions.length > 0 ? 'Cancel' : 'OK',
+  keepOpen,
+  onClose,
+}: DialogProps) {
   return (
     <AlertDialog onDismissRequest={onClose}>
       <AlertDialog.Title>
@@ -38,7 +48,7 @@ export function Dialog({ title, text, children, actions = [], keepOpen, onClose 
       </AlertDialog.ConfirmButton>
       <AlertDialog.DismissButton>
         <TextButton onClick={onClose}>
-          <Text>{actions.length > 0 ? 'Cancel' : 'OK'}</Text>
+          <Text>{dismissLabel}</Text>
         </TextButton>
       </AlertDialog.DismissButton>
     </AlertDialog>

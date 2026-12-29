@@ -3,6 +3,7 @@ import { useAlto, useAltoState, useFolders, useRemotes } from '@alto/react';
 import { Icon, useMaterialColors } from '@expo/ui/jetpack-compose';
 import cloud from '@expo/material-symbols/cloud.xml';
 import cloudSync from '@expo/material-symbols/cloud_sync.xml';
+import feedback from '@expo/material-symbols/feedback.xml';
 import folderOpen from '@expo/material-symbols/folder_open.xml';
 import add from '@expo/material-symbols/add.xml';
 import settings from '@expo/material-symbols/settings.xml';
@@ -11,11 +12,13 @@ import systemUpdate from '@expo/material-symbols/system_update_alt.xml';
 import { useRouter } from 'expo-router';
 import Storage from 'expo-sqlite/kv-store';
 import { type ComponentProps, useEffect, useState } from 'react';
+import { BetaNotice } from '../components/BetaNotice';
 import { filesIntro, folderIntro, Intro } from '../components/Intro';
 import { Panel } from '../components/Panel';
 import { ProviderAvatar } from '../components/ProviderAvatar';
 import { IconAction, Screen } from '../components/Screen';
 import { StatusIcon } from '../components/StatusIcon';
+import { giveFeedback } from '../feedback';
 import { native } from '../native';
 import { useBackgroundAccess, useFilesAccess } from '../permissions';
 import { installUpdate, progressText, useUpdates } from '../updates';
@@ -88,9 +91,14 @@ export default function Home() {
     setAsked(false);
   }, [background]);
 
-  const settingsButton = <IconAction icon={settings} label="Settings" onClick={() => router.push('/settings')} />;
+  const mainActions = (
+    <>
+      <IconAction icon={feedback} label="Give feedback" onClick={giveFeedback} />
+      <IconAction icon={settings} label="Settings" onClick={() => router.push('/settings')} />
+    </>
+  );
   const step = (props: ComponentProps<typeof Intro>) => (
-    <Screen title="Alto" fill actions={settingsButton}>
+    <Screen title="Alto" fill actions={mainActions} dialog={<BetaNotice />}>
       <Intro {...props} />
     </Screen>
   );
@@ -98,7 +106,7 @@ export default function Home() {
   if (error === null) {
     if (!files) return step(filesIntro(folderOpen));
     // Not a step yet: which one is next isn't known.
-    if (!ready) return <Screen title="Alto" actions={settingsButton} children={null} />;
+    if (!ready) return <Screen title="Alto" actions={mainActions} dialog={<BetaNotice />} children={null} />;
     const [first] = remotes;
     if (!first) {
       return step({
@@ -141,11 +149,12 @@ export default function Home() {
   return (
     <Screen
       title="Alto"
+      dialog={<BetaNotice />}
       actions={
         <>
           <IconAction icon={sync} label="Sync now" onClick={() => void alto.syncNow()} />
           <IconAction icon={add} label="Add account" onClick={() => router.push('/account')} />
-          {settingsButton}
+          {mainActions}
         </>
       }
     >
