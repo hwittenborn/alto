@@ -1,6 +1,6 @@
 import type { Exclusions } from '../exclusions.ts';
 
-import { ancestors, depth, isWithin } from '../paths.ts';
+import { ancestors, baseName, depth, isWithin } from '../paths.ts';
 import type {
   Baseline,
   BaselineEntry,
@@ -28,6 +28,8 @@ export interface PlanInput {
   remoteCaseInsensitive?: boolean;
   /** The same for this device (Android's shared storage). */
   localCaseInsensitive?: boolean;
+  /** Paths that more than one item on the remote has: they aren't synced, as rclone can't tell those apart. */
+  duplicates?: ReadonlySet<string>;
   /** Restrict planning to these paths (and their descendants). */
   only?: readonly string[];
 }
@@ -84,7 +86,7 @@ export function planSync(input: PlanInput): SyncPlan {
     }
   }
 
-  // Paths whose subtree must not be touched (type mismatches, case collisions).
+  // Paths whose subtree must not be touched (type mismatches, case collisions, duplicates).
   const blocked = new Set<string>();
   const isBlocked = (path: string) => blocked.has(path) || ancestors(path).some((a) => blocked.has(a));
 
@@ -165,6 +167,17 @@ export function planSync(input: PlanInput): SyncPlan {
       (l === null && r === null && b !== null && isExcluded(path, b.isDir));
     if (excluded) {
       if (b) actions.push({ type: 'forget', path });
+      continue;
+    }
+
+    if (input.duplicates?.has(path)) {
+      blocked.add(path);
+      const kind = r?.isDir ? 'folder' : 'file';
+      actions.push({
+        type: 'error',
+        path,
+        message: `The server has more than one ${kind} named '${baseName(path)}' here. Rename them, or merge them into one, to sync them.`,
+      });
       continue;
     }
 

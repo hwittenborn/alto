@@ -26,6 +26,7 @@ function plan(
     tolerance?: number | null;
     caseInsensitive?: boolean;
     localCaseInsensitive?: boolean;
+    duplicates?: string[];
   } = {},
 ): PlanAction[] {
   return planSync({
@@ -36,6 +37,7 @@ function plan(
     mtimeTolerance: extra.tolerance === undefined ? 1000 : extra.tolerance,
     remoteCaseInsensitive: extra.caseInsensitive,
     localCaseInsensitive: extra.localCaseInsensitive,
+    duplicates: new Set(extra.duplicates),
   }).actions;
 }
 
@@ -210,6 +212,20 @@ describe('planSync', () => {
     const actions = kinds(plan({ 'A.txt': L, 'a.txt': L }, {}, {}, { caseInsensitive: true }));
     expect(actions.filter((a) => a.startsWith('error'))).toHaveLength(2);
     expect(actions.some((a) => a.startsWith('copy'))).toBe(false);
+  });
+
+  it('leaves folders alone that share a name on the server, and says so once', () => {
+    const synced = base(file(1, 1), file(1, 1));
+    const actions = plan(
+      { 'a.txt': file(1, 1), 'X/new.txt': file(1, 1), X: dir() },
+      { X: dir(), 'X/Y': dir(), 'X/gone-here.txt': file(1, 1), 'X/a.txt': file(1, 1) },
+      { X: base(dir(), dir()), 'X/gone-here.txt': synced, 'X/gone-there.txt': synced },
+      { duplicates: ['X', 'X/Y'] },
+    );
+    expect(kinds(actions).sort()).toEqual(['copy:local:a.txt', 'error:X']);
+    // Its parent stays as well, even if that was deleted here.
+    const parent = plan({}, { P: dir(), 'P/X': dir() }, { P: base(dir(), dir()) }, { duplicates: ['P/X'] });
+    expect(kinds(parent).sort()).toEqual(['error:P/X', 'mkdir:local:P']);
   });
 
   it('leaves names alone that a case-insensitive device takes for one file', () => {
